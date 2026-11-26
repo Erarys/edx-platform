@@ -451,6 +451,23 @@ class SequenceApiTestViews(MasqueradeMixin, BaseCoursewareTests):
     def setUpClass(cls):
         super().setUpClass()
         cls.url = f'/api/courseware/sequence/{cls.sequence.location}'
+        cls.hidden_sequence = BlockFactory(
+            parent_location=cls.chapter.location,
+            category='sequential',
+            display_name='hidden sequence',
+            visible_to_staff_only=True,
+        )
+        BlockFactory.create(parent=cls.hidden_sequence, category='vertical', display_name='Hidden vertical')
+        cls.hidden_chapter = BlockFactory(
+            parent_location=cls.course.location,
+            category='chapter',
+            visible_to_staff_only=True,
+        )
+        cls.hidden_chapter_sequence = BlockFactory(
+            parent=cls.hidden_chapter,
+            category='sequential',
+        )
+        BlockFactory.create(parent=cls.hidden_chapter_sequence, category='vertical')
 
     @classmethod
     def tearDownClass(cls):
@@ -462,6 +479,21 @@ class SequenceApiTestViews(MasqueradeMixin, BaseCoursewareTests):
         assert response.status_code == 200
         assert response.data['display_name'] == 'sequence'
         assert len(response.data['items']) == 1
+
+    def test_staff_only_sequence_is_not_returned_to_learner(self):
+        """A stale Learning MFE route must redirect instead of rendering hidden content."""
+        response = self.client.get(f'/api/courseware/sequence/{self.hidden_sequence.location}')
+        assert response.status_code == 404
+
+    def test_sequence_in_staff_only_section_is_not_returned_to_learner(self):
+        response = self.client.get(f'/api/courseware/sequence/{self.hidden_chapter_sequence.location}')
+        assert response.status_code == 404
+
+    def test_staff_only_sequence_is_returned_to_instructor(self):
+        """Studio preview and course staff retain access to hidden subsections."""
+        self.client.login(username=self.instructor.username, password='foo')
+        response = self.client.get(f'/api/courseware/sequence/{self.hidden_sequence.location}')
+        assert response.status_code == 200
 
     def test_unit_error(self):
         """Verify that we return a proper error when passed a non-sequence"""
@@ -511,6 +543,25 @@ class ResumeApiTestViews(BaseCoursewareTests, CompletionWaffleTestMixin):
     def setUpClass(cls):
         super().setUpClass()
         cls.url = f'/api/courseware/resume/{cls.course.id}'
+        cls.hidden_sequence = BlockFactory(
+            parent_location=cls.chapter.location,
+            category='sequential',
+            visible_to_staff_only=True,
+        )
+        cls.hidden_unit = BlockFactory.create(parent=cls.hidden_sequence, category='vertical')
+        cls.hidden_chapter = BlockFactory(
+            parent_location=cls.course.location,
+            category='chapter',
+            visible_to_staff_only=True,
+        )
+        cls.hidden_chapter_sequence = BlockFactory(
+            parent=cls.hidden_chapter,
+            category='sequential',
+        )
+        cls.hidden_chapter_unit = BlockFactory.create(
+            parent=cls.hidden_chapter_sequence,
+            category='vertical',
+        )
 
     def test_resume_no_completion(self):
         response = self.client.get(self.url)
@@ -527,6 +578,29 @@ class ResumeApiTestViews(BaseCoursewareTests, CompletionWaffleTestMixin):
         assert response.data['block_id'] == str(self.unit.location)
         assert response.data['unit_id'] == str(self.unit.location)
         assert response.data['section_id'] == str(self.sequence.location)
+
+    def test_resume_ignores_completion_in_staff_only_sequence(self):
+        """A hidden last-completed unit must not cause a redirect loop in the Learning MFE."""
+        self.override_waffle_switch(True)
+        submit_completions_for_testing(self.user, [self.hidden_unit.location])
+        response = self.client.get(self.url)
+        assert response.status_code == 200
+        assert response.data == {
+            'block_id': None,
+            'section_id': None,
+            'unit_id': None,
+        }
+
+    def test_resume_ignores_completion_in_staff_only_section(self):
+        self.override_waffle_switch(True)
+        submit_completions_for_testing(self.user, [self.hidden_chapter_unit.location])
+        response = self.client.get(self.url)
+        assert response.status_code == 200
+        assert response.data == {
+            'block_id': None,
+            'section_id': None,
+            'unit_id': None,
+        }
 
     def test_resume_invalid_key(self):
         """A resume key that does not exist should return null IDs (i.e. "redirect to first section")"""

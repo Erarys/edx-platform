@@ -207,6 +207,10 @@ class CoursewareIndex(View):
         if self.course.has_children_at_depth(CONTENT_DEPTH):
             self._reset_section_to_exam_if_required()
             self.chapter = self._find_chapter()
+            if self.chapter and self.chapter_url_name and self.chapter.url_name != self.chapter_url_name:
+                # A requested staff-only chapter was replaced with a visible fallback chapter.
+                # Do not try to resolve the hidden chapter's subsection inside that replacement.
+                self.section_url_name = None
             self.section = self._find_section()
 
             if self.chapter and self.section:
@@ -318,20 +322,47 @@ class CoursewareIndex(View):
         If not found, calls get_current_child on the parent.
         """
         child = None
+        requested_hidden_child = False
         if url_name:
             child = parent.get_child_by(lambda m: m.location.block_id == url_name)
             if not child:
                 # User may be trying to access a child that isn't live yet
-                if not self._is_masquerading_as_student():
+                raw_parent = modulestore().get_item(parent.location)
+                raw_child_key = next(
+                    (key for key in raw_parent.children if key.block_id == url_name),
+                    None,
+                )
+                raw_child = modulestore().get_item(raw_child_key) if raw_child_key else None
+                requested_hidden_child = bool(
+                    raw_child and self._is_staff_only_for_effective_user(raw_child)
+                )
+                if not requested_hidden_child and not self._is_masquerading_as_student():
                     raise Http404('No {block_type} found with name {url_name}'.format(
                         block_type=block_type,
                         url_name=url_name,
                     ))
+            elif self._is_staff_only_for_effective_user(child):
+                child = None
             elif min_depth and not child.has_children_at_depth(min_depth - 1):
                 child = None
         if not child:
             child = get_current_child(parent, min_depth=min_depth, requested_child=self.request.GET.get("child"))
+        if child and self._is_staff_only_for_effective_user(child):
+            child = None
+        if not child:
+            all_children = parent.get_children()
+            children = [
+                candidate for candidate in all_children
+                if not self._is_staff_only_for_effective_user(candidate)
+                and (not min_depth or candidate.has_children_at_depth(min_depth - 1))
+            ]
+            child = children[0] if children else None
         return child
+
+    def _is_staff_only_for_effective_user(self, block):
+        """Return whether a block is hidden by Studio's "Hide from learners" setting."""
+        can_view_staff_only = self.is_staff and not self._is_masquerading_as_student()
+        return block.visible_to_staff_only and not can_view_staff_only
 
     def _find_chapter(self):
         """

@@ -1118,6 +1118,61 @@ class TestTOC(ModuleStoreTestCase):
             assert actual['previous_of_active_section']['url_name'] == 'Toy_Videos'
             assert actual['next_of_active_section']['url_name'] == 'video_123456789012'
 
+    def test_staff_only_content_is_skipped_by_navigation(self):
+        """Previous/next links and the TOC must not expose staff-only content to learners."""
+        course = CourseFactory.create()
+        visible_chapter = BlockFactory.create(parent=course, category='chapter', display_name='Visible chapter')
+        first_sequence = BlockFactory.create(
+            parent=visible_chapter,
+            category='sequential',
+            display_name='First sequence',
+        )
+        BlockFactory.create(parent=first_sequence, category='vertical')
+        hidden_sequence = BlockFactory.create(
+            parent=visible_chapter,
+            category='sequential',
+            display_name='Hidden sequence',
+            visible_to_staff_only=True,
+        )
+        BlockFactory.create(parent=hidden_sequence, category='vertical')
+        next_sequence = BlockFactory.create(
+            parent=visible_chapter,
+            category='sequential',
+            display_name='Next sequence',
+        )
+        BlockFactory.create(parent=next_sequence, category='vertical')
+        hidden_chapter = BlockFactory.create(
+            parent=course,
+            category='chapter',
+            display_name='Hidden chapter',
+            visible_to_staff_only=True,
+        )
+        hidden_chapter_sequence = BlockFactory.create(parent=hidden_chapter, category='sequential')
+        BlockFactory.create(parent=hidden_chapter_sequence, category='vertical')
+
+        request = RequestFactoryNoCsrf().get('/courses/{}/courseware'.format(course.id))
+        request.user = UserFactory.create()
+        course = self.store.get_course(course.id, depth=2)
+        field_data_cache = FieldDataCache.cache_for_block_descendents(
+            course.id, request.user, course, depth=2
+        )
+
+        actual = render.toc_for_course(
+            request.user,
+            request,
+            course,
+            visible_chapter.url_name,
+            first_sequence.url_name,
+            field_data_cache,
+        )
+
+        assert [chapter['display_name'] for chapter in actual['chapters']] == ['Visible chapter']
+        assert [section['display_name'] for section in actual['chapters'][0]['sections']] == [
+            'First sequence',
+            'Next sequence',
+        ]
+        assert actual['next_of_active_section']['url_name'] == next_sequence.url_name
+
 
 @ddt.ddt
 @patch.dict('django.conf.settings.FEATURES', {'ENABLE_SPECIAL_EXAMS': True})

@@ -182,6 +182,12 @@ def toc_for_course(user, request, course, active_chapter, active_section, field_
         previous_of_active_section, next_of_active_section = None, None
         last_processed_section, last_processed_chapter = None, None
         found_active_section = False
+        user_can_view_staff_only = has_access(user, 'staff', course.id)
+
+        def is_staff_only_for_user(block):
+            """Return whether ``block`` is hidden from this effective user."""
+            return block.visible_to_staff_only and not user_can_view_staff_only
+
         for chapter in chapters:
             # Only show required content, if there is required content
             # chapter.hide_from_toc is read-only (bool)
@@ -193,13 +199,17 @@ def toc_for_course(user, request, course, active_chapter, active_section, field_
                     local_hide_from_toc = True
 
             # Skip the current chapter if a hide flag is tripped
-            if chapter.hide_from_toc or local_hide_from_toc:
+            if (
+                    chapter.hide_from_toc or
+                    local_hide_from_toc or
+                    is_staff_only_for_user(chapter)
+            ):
                 continue
 
             sections = []
             for section in chapter.get_children():
                 # skip the section if it is hidden from the user
-                if section.hide_from_toc:
+                if section.hide_from_toc or is_staff_only_for_user(section):
                     continue
 
                 is_section_active = (chapter.url_name == active_chapter and section.url_name == active_section)

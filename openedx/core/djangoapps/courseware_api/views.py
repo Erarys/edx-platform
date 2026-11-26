@@ -614,6 +614,15 @@ class SequenceMetadata(DeveloperErrorViewMixin, APIView):
                 disable_staff_debug_info=True,
                 will_recheck_access=True)
 
+            if sequence.visible_to_staff_only and not has_access(
+                    request.user, 'staff', sequence, usage_key.course_key
+            ):
+                # Do not return metadata for a staff-only subsection that is absent
+                # from the learner's course outline. This lets the Learning MFE
+                # handle the stale route as unavailable instead of rendering hidden
+                # content from which the learner cannot navigate.
+                raise NotFound
+
             if not hasattr(sequence, 'get_metadata'):
                 # Looks like we were asked for metadata on something that is not a sequence (or section).
                 return Response(status=status.HTTP_422_UNPROCESSABLE_ENTITY)
@@ -674,6 +683,13 @@ class Resume(DeveloperErrorViewMixin, APIView):
         try:
             block_key = get_key_to_last_completed_block(request.user, course_id)
             path = path_to_location(modulestore(), block_key, request, full_path=True)
+            can_view_staff_only = has_access(request.user, 'staff', course_id)
+            section = modulestore().get_item(path[1])
+            sequence = modulestore().get_item(path[2])
+            if not can_view_staff_only and (
+                    section.visible_to_staff_only or sequence.visible_to_staff_only
+            ):
+                return Response(resp)
             resp['section_id'] = str(path[2])
             resp['unit_id'] = str(path[3])
             resp['block_id'] = str(block_key)

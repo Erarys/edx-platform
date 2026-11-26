@@ -14,7 +14,8 @@ from xmodule.modulestore.django import modulestore
 from xmodule.modulestore.tests.django_utils import SharedModuleStoreTestCase
 from xmodule.modulestore.tests.factories import CourseFactory, BlockFactory
 
-from common.djangoapps.student.tests.factories import GlobalStaffFactory
+from common.djangoapps.student.models import CourseEnrollment
+from common.djangoapps.student.tests.factories import GlobalStaffFactory, UserFactory
 from lms.djangoapps.courseware.tests.helpers import LoginEnrollmentTestCase, set_preview_mode
 from openedx.features.course_experience import DISABLE_COURSE_OUTLINE_PAGE_FLAG
 from openedx.features.course_experience.url_helpers import make_learning_mfe_courseware_url
@@ -277,3 +278,78 @@ class TestNavigation(SharedModuleStoreTestCase, LoginEnrollmentTestCase):
             resp = self.client.get(url)
 
             self.assertContains(resp, '/static/js/lms-proctoring.js')
+
+
+class TestHiddenContentNavigation(SharedModuleStoreTestCase, LoginEnrollmentTestCase):
+    """Learners must be redirected away from staff-only sections and subsections."""
+
+    @classmethod
+    def setUpClass(cls):
+        # pylint: disable=super-method-not-called
+        with super().setUpClassAndTestData():
+            cls.course = CourseFactory.create()
+
+    @classmethod
+    def setUpTestData(cls):  # lint-amnesty, pylint: disable=super-method-not-called
+        cls.visible_chapter = BlockFactory.create(parent=cls.course, display_name='Visible chapter')
+        cls.visible_section = BlockFactory.create(parent=cls.visible_chapter, display_name='Visible subsection')
+        BlockFactory.create(parent=cls.visible_section, display_name='Visible unit')
+
+        cls.hidden_section = BlockFactory.create(
+            parent=cls.visible_chapter,
+            display_name='Hidden subsection',
+            visible_to_staff_only=True,
+        )
+        BlockFactory.create(parent=cls.hidden_section, display_name='Hidden unit')
+
+        cls.hidden_chapter = BlockFactory.create(
+            parent=cls.course,
+            display_name='Hidden chapter',
+            visible_to_staff_only=True,
+        )
+        cls.hidden_chapter_section = BlockFactory.create(
+            parent=cls.hidden_chapter,
+            display_name='Hidden chapter subsection',
+        )
+        BlockFactory.create(parent=cls.hidden_chapter_section, display_name='Hidden chapter unit')
+
+        cls.user = UserFactory(password='test')
+        CourseEnrollment.enroll(cls.user, cls.course.id)
+
+    def setUp(self):
+        super().setUp()
+        self.login(self.user.email, 'test')
+
+    def test_hidden_subsection_redirects_to_visible_content(self):
+        response = self.client.get(reverse('courseware_section', kwargs={
+            'course_id': str(self.course.id),
+            'chapter': self.visible_chapter.url_name,
+            'section': self.hidden_section.url_name,
+        }))
+
+        self.assertRedirects(
+            response,
+            reverse('courseware_section', kwargs={
+                'course_id': str(self.course.id),
+                'chapter': self.visible_chapter.url_name,
+                'section': self.visible_section.url_name,
+            }),
+            fetch_redirect_response=False,
+        )
+
+    def test_hidden_section_redirects_to_visible_content(self):
+        response = self.client.get(reverse('courseware_section', kwargs={
+            'course_id': str(self.course.id),
+            'chapter': self.hidden_chapter.url_name,
+            'section': self.hidden_chapter_section.url_name,
+        }))
+
+        self.assertRedirects(
+            response,
+            reverse('courseware_section', kwargs={
+                'course_id': str(self.course.id),
+                'chapter': self.visible_chapter.url_name,
+                'section': self.visible_section.url_name,
+            }),
+            fetch_redirect_response=False,
+        )
