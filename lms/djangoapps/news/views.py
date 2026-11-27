@@ -35,8 +35,8 @@ from django.db.models.functions import ExtractYear, TruncMonth
 from django.db.models import Avg, Count, Exists, Min, OuterRef, Q
 
 from .analytics_export import (
-    REPORT_PERIOD_LABELS,
     build_analytics_workbook,
+    get_report_period_choices,
     get_report_period,
     get_report_rows,
 )
@@ -385,7 +385,7 @@ def analyze(request):
 
         "courses_json": json.dumps(courses_json, ensure_ascii=False),
         "report_download_url": reverse("analytics_report_download"),
-        "report_periods": REPORT_PERIOD_LABELS.items(),
+        "report_periods": get_report_period_choices(),
     }
 
     return render_to_response("news/analyze.html", context, request=request)

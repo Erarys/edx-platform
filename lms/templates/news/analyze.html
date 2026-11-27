@@ -90,7 +90,7 @@
     }
 
     .report-download {
-        align-items: end;
+        align-items: center;
         background: var(--analytics-surface);
         border: 1px solid var(--analytics-border-soft);
         border-radius: var(--analytics-radius-md);
@@ -147,11 +147,27 @@
         border-radius: var(--analytics-radius-sm);
         color: #fff;
         cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
         font: inherit;
         font-weight: 700;
         min-height: 42px;
         padding: 9px 18px;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
         white-space: nowrap;
+    }
+
+    .report-download__icon {
+        flex: none;
+    }
+
+    .report-download__hint {
+        color: var(--analytics-muted);
+        font-size: 12px;
+        line-height: 1.35;
+        margin: 6px 0 0;
     }
 
     .report-download__button:hover {
@@ -558,20 +574,28 @@
 
         <form class="report-download" action="${report_download_url}" method="get">
             <div>
-                <h2 class="report-download__title">Скачать отчёт в Excel</h2>
+                <h2 class="report-download__title">${_("Download Excel report")}</h2>
                 <p class="report-download__note">
-                    На первом листе будет таблица по курсам, на втором — топ-10 и график регистраций и завершений.
+                    ${_("Sheet 1: course table with totals. Sheet 2: top 10 courses and a chart of registrations and completions.")}
                 </p>
             </div>
             <div class="report-download__field">
-                <label for="reportPeriod">Период отчёта</label>
-                <select id="reportPeriod" name="period">
+                <label for="reportPeriod">${_("Report period")}</label>
+                <select id="reportPeriod" name="period" aria-describedby="reportPeriodHint">
                     % for period_key, period_label in report_periods:
                     <option value="${period_key}">${period_label}</option>
                     % endfor
                 </select>
+                <p class="report-download__hint" id="reportPeriodHint">
+                    ${_("The week starts on Monday, the month on its 1st day; data is counted up to today.")}
+                </p>
             </div>
-            <button class="report-download__button" type="submit">Скачать Excel</button>
+            <button class="report-download__button" type="submit">
+                <svg class="report-download__icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18">
+                    <path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.59l3.3-3.3a1 1 0 1 1 1.4 1.42l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.42l3.3 3.3V4a1 1 0 0 1 1-1zM5 19a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1z"/>
+                </svg>
+                <span>${_("Download Excel")}</span>
+            </button>
         </form>
 
         <section class="analytics-summary" aria-label="${_('Short summary')}">
