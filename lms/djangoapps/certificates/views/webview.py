@@ -15,7 +15,7 @@ from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError
 from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.template import RequestContext
-from django.utils import translation
+from django.utils import timezone, translation
 from django.utils.encoding import smart_str
 from opaque_keys import InvalidKeyError
 from opaque_keys.edx.keys import CourseKey
@@ -25,7 +25,7 @@ from edx_django_utils.plugins import pluggable_override
 
 from common.djangoapps.edxmako.shortcuts import render_to_response
 from common.djangoapps.edxmako.template import Template
-from common.djangoapps.student.models import LinkedInAddToProfileConfiguration
+from common.djangoapps.student.models import CourseEnrollment, LinkedInAddToProfileConfiguration
 from common.djangoapps.util.date_utils import strftime_localized
 from common.djangoapps.util.views import handle_500
 from lms.djangoapps.certificates.api import (
@@ -49,6 +49,7 @@ from lms.djangoapps.certificates.utils import (
     get_certificate_url,
     get_preferred_certificate_name
 )
+from lms.djangoapps.course_blocks.api import get_course_blocks
 from lms.djangoapps.grades.models import PersistentCourseGrade
 from openedx.core.djangoapps.catalog.api import get_course_run_details
 from openedx.core.djangoapps.content.course_overviews.api import get_course_overview_or_none
@@ -57,6 +58,7 @@ from openedx.core.djangoapps.site_configuration import helpers as configuration_
 from openedx.core.lib.courses import course_image_url
 from openedx.core.lib.courses import get_course_by_id
 from xmodule.data import CertificatesDisplayBehaviors  # lint-amnesty, pylint: disable=wrong-import-order
+from xmodule.modulestore.django import modulestore  # lint-amnesty, pylint: disable=wrong-import-order
 
 log = logging.getLogger(__name__)
 _ = translation.gettext
@@ -96,6 +98,100 @@ def _current_certificate_grade_percent(user_certificate):
         )
         return None
     return _certificate_grade_percent(grade.percent_grade)
+
+
+def _short_date(value):
+    """Format an optional date or datetime for the KazNU certificate page."""
+    if not value:
+        return None
+    if isinstance(value, datetime) and timezone.is_aware(value):
+        value = timezone.localtime(value)
+    return value.strftime("%d.%m.%Y")
+
+
+def _course_progress_from_blocks(block_data, course_usage_key):
+    """Build section-level unit completion details from an Open edX block tree."""
+    modules = []
+    total_complete = 0
+    total_incomplete = 0
+    total_locked = 0
+
+    for section_key in block_data.get_children(course_usage_key):
+        complete_count = 0
+        incomplete_count = 0
+        locked_count = 0
+        for subsection_key in block_data.get_children(section_key):
+            for unit_key in block_data.get_children(subsection_key):
+                if block_data.get_xblock_field(unit_key, 'contains_gated_content', False):
+                    locked_count += 1
+                elif block_data.get_xblock_field(unit_key, 'complete', False):
+                    complete_count += 1
+                else:
+                    incomplete_count += 1
+
+        available_count = complete_count + incomplete_count
+        progress_percent = round(100 * complete_count / available_count) if available_count else None
+        modules.append({
+            'name': block_data.get_xblock_field(section_key, 'display_name', _('Module')),
+            'complete_count': complete_count,
+            'available_count': available_count,
+            'locked_count': locked_count,
+            'progress_percent': progress_percent,
+        })
+        total_complete += complete_count
+        total_incomplete += incomplete_count
+        total_locked += locked_count
+
+    available_count = total_complete + total_incomplete
+    return {
+        'modules': modules,
+        'complete_count': total_complete,
+        'available_count': available_count,
+        'locked_count': total_locked,
+        'progress_percent': round(100 * total_complete / available_count) if available_count else None,
+    }
+
+
+def _course_progress(user, course):
+    """Read optional course progress without making certificate rendering fragile."""
+    try:
+        course_usage_key = modulestore().make_course_usage_key(course.id)
+        block_data = get_course_blocks(
+            user,
+            course_usage_key,
+            allow_start_dates_in_future=False,
+            include_completion=True,
+        )
+        return _course_progress_from_blocks(block_data, course_usage_key)
+    except Exception:  # pylint: disable=broad-exception-caught
+        log.exception('Could not read course progress for user %s in course %s', user.id, course.id)
+        return {
+            'modules': [],
+            'complete_count': 0,
+            'available_count': 0,
+            'locked_count': 0,
+            'progress_percent': None,
+        }
+
+
+def _update_learner_course_context(request, context, course, user, user_certificate):
+    """Add privacy-aware learner history and module progress to the certificate page."""
+    is_owner = request.user.is_authenticated and request.user.id == user.id
+    enrollment = CourseEnrollment.get_enrollment(user, course.id) if user_certificate.user_id else None
+
+    context.update({
+        'learner_email': user.email if is_owner else None,
+        'learner_enrollment_date': _short_date(enrollment.created) if enrollment else None,
+        'course_start_date': _short_date(course.start),
+        'course_end_date': _short_date(course.end),
+        'learner_course_progress': _course_progress(user, course) if user_certificate.user_id else {
+            'modules': [],
+            'complete_count': 0,
+            'available_count': 0,
+            'locked_count': 0,
+            'progress_percent': None,
+        },
+    })
 
 
 def get_certificate_description(mode, certificate_type, platform_name, course_key):
@@ -619,6 +715,9 @@ def render_html_view(request, course_id, certificate=None):  # pylint: disable=t
 
         # Append/Override the existing view context values with certificate specific values
         _update_certificate_context(context, course, course_overview, user_certificate, platform_name)
+
+        # Add learner history and per-module course progress below the certificate.
+        _update_learner_course_context(request, context, course, user, user_certificate)
 
         # Add certificate header/footer data to current context
         context.update(get_certificate_header_context(is_secure=request.is_secure()))
