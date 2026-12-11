@@ -20,7 +20,6 @@ from django.views.decorators.cache import cache_control
 from opaque_keys.edx.keys import CourseKey
 
 from common.djangoapps.edxmako.shortcuts import render_to_response
-from common.djangoapps.student.models import CourseEnrollment
 from lms.djangoapps.courseware.courses import get_course_with_access
 from lms.djangoapps.grades.api import CourseGradeFactory
 from lms.djangoapps.instructor.views.api import require_course_permission
@@ -36,10 +35,12 @@ XLSX_NAMESPACE = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 XLSX_RELATIONSHIP_NAMESPACE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 INVALID_XML_CHARACTERS = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f]')
 INVALID_SHEET_NAME_CHARACTERS = re.compile(r'[\[\]:*?/\\]')
-GRADEBOOK_COLUMN_WIDTHS = (8, 29, 34, 25)
+GRADEBOOK_IDENTITY_COLUMN_WIDTHS = (29, 34)
+GRADEBOOK_SCORE_COLUMN_WIDTH = 18
+GRADEBOOK_TOTAL_COLUMN_WIDTH = 16
 GRADEBOOK_XLSX_STYLES = b'''<?xml version="1.0" encoding="utf-8"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts>
+  <numFmts count="1"><numFmt numFmtId="164" formatCode="0.##"/></numFmts>
   <fonts count="2">
     <font><sz val="10"/><color rgb="FF1F2937"/><name val="Arial"/></font>
     <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>
@@ -123,23 +124,47 @@ def _xlsx_sheet_name(value):
     return (name or 'Grades')[:31]
 
 
+def _xlsx_number(value):
+    """Return an Excel-friendly number without unnecessary decimal places."""
+    value = float(value or 0)
+    return int(value) if value.is_integer() else value
+
+
+def _xlsx_score_label(value):
+    """Return the compact score used in a column heading, such as 14 or 2.5."""
+    return f'{float(value or 0):g}'
+
+
+def _gradebook_column_widths(headers):
+    """Return readable widths for identity, subsection score, and total columns."""
+    score_column_count = max(0, len(headers) - 3)
+    return (
+        *GRADEBOOK_IDENTITY_COLUMN_WIDTHS,
+        *(GRADEBOOK_SCORE_COLUMN_WIDTH for _ in range(score_column_count)),
+        GRADEBOOK_TOTAL_COLUMN_WIDTH,
+    )
+
+
 def _gradebook_sheet(headers, rows):
     """Build the worksheet XML used by the gradebook export."""
+    column_widths = _gradebook_column_widths(headers)
+    last_column = _xlsx_column(len(headers))
+    last_row = max(1, len(rows) + 1)
     worksheet = ET.Element('worksheet', xmlns=XLSX_NAMESPACE)
-    ET.SubElement(worksheet, 'dimension', ref=f'A1:D{max(1, len(rows) + 1)}')
+    ET.SubElement(worksheet, 'dimension', ref=f'A1:{last_column}{last_row}')
     sheet_views = ET.SubElement(worksheet, 'sheetViews')
     sheet_view = ET.SubElement(sheet_views, 'sheetView', workbookViewId='0', showGridLines='0')
     ET.SubElement(
         sheet_view,
         'pane',
-        xSplit='1',
+        xSplit='2',
         ySplit='1',
-        topLeftCell='B2',
+        topLeftCell='C2',
         activePane='bottomRight',
         state='frozen',
     )
     columns = ET.SubElement(worksheet, 'cols')
-    for index, width in enumerate(GRADEBOOK_COLUMN_WIDTHS, 1):
+    for index, width in enumerate(column_widths, 1):
         ET.SubElement(columns, 'col', min=str(index), max=str(index), width=str(width), customWidth='1')
 
     sheet_data = ET.SubElement(worksheet, 'sheetData')
@@ -147,7 +172,7 @@ def _gradebook_sheet(headers, rows):
     for row_number, values in enumerate(all_rows, 1):
         line_count = max(
             (max(1, (len(_xlsx_text(value)) + width - 1) // width)
-             for value, width in zip(values, GRADEBOOK_COLUMN_WIDTHS)),
+             for value, width in zip(values, column_widths)),
             default=1,
         )
         height = 28 if row_number == 1 else max(20, min(60, line_count * 15))
@@ -156,7 +181,7 @@ def _gradebook_sheet(headers, rows):
             address = f'{_xlsx_column(column_number)}{row_number}'
             if row_number == 1:
                 style = '1'
-            elif column_number == 4:
+            elif column_number > len(GRADEBOOK_IDENTITY_COLUMN_WIDTHS):
                 style = '4' if row_number % 2 == 0 else '5'
             else:
                 style = '2' if row_number % 2 == 0 else '3'
@@ -169,7 +194,7 @@ def _gradebook_sheet(headers, rows):
                 inline = ET.SubElement(cell, 'is')
                 ET.SubElement(inline, 't', {'xml:space': 'preserve'}).text = _xlsx_text(value)
 
-    ET.SubElement(worksheet, 'autoFilter', ref=f'A1:D{max(1, len(all_rows))}')
+    ET.SubElement(worksheet, 'autoFilter', ref=f'A1:{last_column}{max(1, len(all_rows))}')
     return _xlsx_xml(worksheet)
 
 
@@ -349,30 +374,58 @@ def spoc_gradebook(request, course_id):
 @cache_control(no_cache=True, no_store=True, must_revalidate=True)
 @require_course_permission(permissions.OVERRIDE_GRADES)
 def spoc_gradebook_excel(request, course_id):
-    """Download the active learners and their current course grades as an XLSX workbook."""
+    """Download active learners' raw graded-subsection scores as an XLSX workbook."""
     course_key = CourseKey.from_string(course_id)
     course = get_course_with_access(request.user, 'staff', course_key, depth=None)
-    enrollments = CourseEnrollment.objects.filter(
-        course_id=course_key,
-        is_active=True,
-    ).order_by('id').select_related('user', 'user__profile')
+    learners = User.objects.filter(
+        courseenrollment__course_id=course_key,
+        courseenrollment__is_active=True,
+    ).order_by('username').select_related('profile')
 
     report_date = timezone.localdate()
-    headers = [
-        _('N'),
-        _('Username'),
-        _('Full name'),
-        f"{_('Course grade')} ({report_date:%d.%m})",
-    ]
-    rows = []
-    course_grade_factory = CourseGradeFactory()
+    subsection_columns = {}
+    learner_scores = []
     with modulestore().bulk_operations(course.location.course_key):
-        for number, enrollment in enumerate(enrollments, 1):
-            learner = enrollment.user
+        grade_results = CourseGradeFactory().iter(learners, course)
+        for learner, course_grade, __ in grade_results:
             profile_name = getattr(getattr(learner, 'profile', None), 'name', '') or ''
             full_name = profile_name.strip() or learner.get_full_name().strip() or learner.username
-            course_grade = course_grade_factory.read(learner, course)
-            rows.append([number, learner.username, full_name, float(course_grade.percent or 0)])
+            scores = None
+            if course_grade is not None:
+                scores = {}
+                for subsection_grade in course_grade.subsection_grades.values():
+                    total = subsection_grade.graded_total
+                    if not subsection_grade.graded or total.possible <= 0:
+                        continue
+                    scores[subsection_grade.location] = _xlsx_number(total.earned)
+                    existing = subsection_columns.get(subsection_grade.location)
+                    possible = float(total.possible or 0)
+                    if existing is None:
+                        subsection_columns[subsection_grade.location] = {
+                            'name': subsection_grade.display_name,
+                            'possible': possible,
+                        }
+                    else:
+                        existing['possible'] = max(existing['possible'], possible)
+            learner_scores.append((learner.username, full_name, scores))
+
+    total_possible = sum(column['possible'] for column in subsection_columns.values())
+    headers = [_('Username'), _('Full name')]
+    headers.extend(
+        f"{column['name']} (/{_xlsx_score_label(column['possible'])})"
+        for column in subsection_columns.values()
+    )
+    headers.append(f"{_('Total')} (/{_xlsx_score_label(total_possible)})")
+
+    rows = []
+    for username, full_name, scores in learner_scores:
+        if scores is None:
+            score_values = ['' for __ in subsection_columns]
+            total_earned = ''
+        else:
+            score_values = [scores.get(location, 0) for location in subsection_columns]
+            total_earned = _xlsx_number(sum(score_values))
+        rows.append([username, full_name, *score_values, total_earned])
 
     course_name = str(getattr(course, 'display_name', course_key.course))
     filename_part = re.sub(r'[^A-Za-z0-9._-]+', '_', course_name).strip('_') or 'course'

@@ -12,10 +12,35 @@ from common.djangoapps.student.models import CourseEnrollment
 from common.djangoapps.student.tests.factories import AdminFactory, CourseEnrollmentFactory, UserFactory
 from lms.djangoapps.courseware.tests.factories import StudentModuleFactory
 from lms.djangoapps.grades.api import task_compute_all_grades_for_course
+from lms.djangoapps.instructor.views.gradebook_api import _gradebook_xlsx
 from xmodule.modulestore.tests.django_utils import SharedModuleStoreTestCase  # lint-amnesty, pylint: disable=wrong-import-order
 from xmodule.modulestore.tests.factories import CourseFactory, BlockFactory  # lint-amnesty, pylint: disable=wrong-import-order
 
 USER_COUNT = 11
+
+
+def test_gradebook_xlsx_supports_multiple_subsection_columns():
+    content = _gradebook_xlsx(
+        ['Username', 'Full name', 'Test 1 (/14)', 'Test 2 (/14)', 'Total (/28)'],
+        [['student', 'Student Name', 12, 13.5, 25.5]],
+    )
+
+    with ZipFile(io.BytesIO(content)) as archive:
+        worksheet = ET.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+
+    namespace = {'xlsx': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+    assert worksheet.find('xlsx:dimension', namespace).attrib['ref'] == 'A1:E2'
+    assert worksheet.find('xlsx:autoFilter', namespace).attrib['ref'] == 'A1:E2'
+    pane = worksheet.find('xlsx:sheetViews/xlsx:sheetView/xlsx:pane', namespace)
+    assert pane.attrib['xSplit'] == '2'
+
+    learner_row = worksheet.findall('xlsx:sheetData/xlsx:row', namespace)[1]
+    numeric_values = [
+        cell.find('xlsx:v', namespace).text
+        for cell in learner_row.findall('xlsx:c', namespace)
+        if cell.find('xlsx:v', namespace) is not None
+    ]
+    assert numeric_values == ['12', '13.5', '25.5']
 
 
 class TestGradebook(SharedModuleStoreTestCase):
@@ -42,14 +67,14 @@ class TestGradebook(SharedModuleStoreTestCase):
                 parent_location=cls.course.location,
                 category="sequential",
             )
-            section = BlockFactory.create(
+            cls.section = BlockFactory.create(
                 parent_location=chapter.location,
                 category="sequential",
                 metadata={'graded': True, 'format': 'Homework'}
             )
             cls.items = [
                 BlockFactory.create(
-                    parent_location=section.location,
+                    parent_location=cls.section.location,
                     category="problem",
                     data=StringResponseXMLFactory().build_xml(answer='foo'),
                     metadata={'rerandomize': 'always'}
@@ -121,6 +146,7 @@ class TestDefaultGradingPolicy(TestGradebook):
             }.issubset(archive.namelist())
             workbook = ET.fromstring(archive.read('xl/workbook.xml'))
             worksheet = ET.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+            styles = archive.read('xl/styles.xml')
 
         namespace = {'xlsx': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
         sheet = workbook.find('xlsx:sheets/xlsx:sheet', namespace)
@@ -128,10 +154,35 @@ class TestDefaultGradingPolicy(TestGradebook):
         rows = worksheet.findall('xlsx:sheetData/xlsx:row', namespace)
         assert len(rows) == USER_COUNT
 
+        header = [
+            ''.join(node.text or '' for node in cell.findall('.//xlsx:t', namespace))
+            for cell in rows[0].findall('xlsx:c', namespace)
+        ]
+        assert header == [
+            'Username',
+            'Full name',
+            f'{self.section.display_name} (/10)',
+            'Total (/10)',
+        ]
+        assert b'formatCode="0.##"' in styles
+        assert b'%' not in styles
+
         text = ''.join(node.text or '' for node in worksheet.findall('.//xlsx:t', namespace))
         for user in self.users[:-1]:
             assert user.username in text
         assert inactive_user.username not in text
+
+        learner = self.users[5]
+        learner_row = next(
+            row for row in rows[1:]
+            if learner.username in ''.join(node.text or '' for node in row.findall('.//xlsx:t', namespace))
+        )
+        numeric_values = {
+            cell.attrib['r'][0]: float(cell.find('xlsx:v', namespace).text)
+            for cell in learner_row.findall('xlsx:c', namespace)
+            if cell.find('xlsx:v', namespace) is not None
+        }
+        assert numeric_values == {'C': 5.0, 'D': 5.0}
 
     def test_excel_export_requires_course_staff_permission(self):
         learner = self.users[0]
