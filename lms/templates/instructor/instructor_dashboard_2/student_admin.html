@@ -20,6 +20,27 @@
             </a>
         </span>
         <br><br>
+        <form method="get" action="${ section_data['spoc_gradebook_excel_url'] }" class="gradebook-excel-options">
+            <fieldset>
+                <legend>${_("Grade report settings")}</legend>
+                <label for="gradebook-excel-scores">${_("Subsection scores")}</label>
+                <select id="gradebook-excel-scores" name="scores">
+                    <option value="points" selected>${_("Points")}</option>
+                    <option value="percent">${_("Percent")}</option>
+                    <option value="both">${_("Points and percent")}</option>
+                </select>
+                <br>
+                <input type="hidden" name="total" value="0">
+                <label><input type="checkbox" name="total" value="1" checked> ${_("Total")}</label>
+                <input type="hidden" name="course_grade" value="0">
+                <label><input type="checkbox" name="course_grade" value="1"> ${_("Course grade (%) and letter grade")}</label>
+                <input type="hidden" name="email" value="0">
+                <label><input type="checkbox" name="email" value="1"> ${_("Email")}</label>
+                <br>
+                <button type="submit" class="btn-blue">${_("Download student grades")} (.xlsx)</button>
+            </fieldset>
+        </form>
+        <br>
         <hr>
     %endif
 </div>

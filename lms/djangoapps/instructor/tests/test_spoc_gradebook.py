@@ -184,6 +184,66 @@ class TestDefaultGradingPolicy(TestGradebook):
         }
         assert numeric_values == {'C': 5.0, 'D': 5.0}
 
+    def test_excel_export_percent_and_course_grade_options(self):
+        response = self.client.get(
+            reverse('spoc_gradebook_excel', args=(str(self.course.id),)),
+            {'scores': 'both', 'total': ['0', '1'], 'course_grade': ['0', '1'], 'email': ['0', '1']},
+        )
+        assert response.status_code == 200
+        assert '_grades_both_' in response['Content-Disposition']
+
+        with ZipFile(io.BytesIO(response.content)) as archive:
+            worksheet = ET.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+        namespace = {'xlsx': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+        rows = worksheet.findall('xlsx:sheetData/xlsx:row', namespace)
+        header = [
+            ''.join(node.text or '' for node in cell.findall('.//xlsx:t', namespace))
+            for cell in rows[0].findall('xlsx:c', namespace)
+        ]
+        assert header == [
+            'Username',
+            'Full name',
+            'Email',
+            f'{self.section.display_name} (/10)',
+            f'{self.section.display_name} (%)',
+            'Total (/10)',
+            'Total (%)',
+            'Course grade (%)',
+            'Letter grade',
+        ]
+        pane = worksheet.find('xlsx:sheetViews/xlsx:sheetView/xlsx:pane', namespace)
+        assert pane.attrib['xSplit'] == '3'
+
+        learner = self.users[5]
+        learner_row = next(
+            row for row in rows[1:]
+            if learner.username in ''.join(node.text or '' for node in row.findall('.//xlsx:t', namespace))
+        )
+        numeric_values = {
+            cell.attrib['r'][0]: float(cell.find('xlsx:v', namespace).text)
+            for cell in learner_row.findall('xlsx:c', namespace)
+            if cell.find('xlsx:v', namespace) is not None
+        }
+        assert numeric_values['D'] == 5.0
+        assert numeric_values['E'] == 50.0
+        assert numeric_values['F'] == 5.0
+        assert numeric_values['G'] == 50.0
+
+    def test_excel_export_without_total(self):
+        response = self.client.get(
+            reverse('spoc_gradebook_excel', args=(str(self.course.id),)),
+            {'scores': 'percent', 'total': '0'},
+        )
+        with ZipFile(io.BytesIO(response.content)) as archive:
+            worksheet = ET.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+        namespace = {'xlsx': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+        header_row = worksheet.findall('xlsx:sheetData/xlsx:row', namespace)[0]
+        header = [
+            ''.join(node.text or '' for node in cell.findall('.//xlsx:t', namespace))
+            for cell in header_row.findall('xlsx:c', namespace)
+        ]
+        assert header == ['Username', 'Full name', f'{self.section.display_name} (%)']
+
     def test_excel_export_requires_course_staff_permission(self):
         learner = self.users[0]
         self.client.login(username=learner.username, password=self.TEST_PASSWORD)
