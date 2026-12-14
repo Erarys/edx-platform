@@ -298,7 +298,7 @@ def courses(request):
     )
     # Do not change courses2 to courses
     return render_to_response(
-        "courseware/courses2.html",
+        "courseware/courses_winter.html",
         {
             'courses': courses_list,
         }

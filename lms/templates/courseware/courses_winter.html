@@ -1,585 +1,1001 @@
 <%page expression_filter="h"/>
+<%namespace name='static' file='../static_content.html'/>
 <%!
-from django.utils.translation import gettext as _
+  from django.utils.translation import gettext as _
+  from django.utils import timezone
 %>
 <%inherit file="../main.html" />
 
 <%block name="pagetitle">${_("Courses")}</%block>
 
 <%block name="headextra">
-<style>
+  <style>
+    /*
+     * Open KazNU · «Зимний вечер в горах» — ТЗ v1.0
+     * Панорама: lms/static/images/winter/catalog-panorama-desktop.jpg (широкий кадр, домик ~75% ширины)
+     *           lms/static/images/winter/catalog-panorama-mobile.jpg  (домик справа внизу, тёмное небо слева вверху)
+     */
     :root {
-        --bg-color: #f9fafc;
-        --card-bg: #fff;
-        --primary: #1a263c;
-        --accent: #1e40af;
-        --text-dark: #1f2937;
-        --text-muted: #6b7280;
-        --radius: 12px;
-        --shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
-        --transition: 0.3s ease;
+      --catalog-navy: #1a263c;
+      --catalog-blue: #1e40af;
+      --catalog-blue-bright: #2563eb;
+      --catalog-bg: #f5f8ff;
+      --catalog-text: #172033;
+      --catalog-muted: #64748b;
+      --catalog-border: #dbe4f0;
+      --catalog-shadow: 0 6px 18px rgba(23, 32, 51, 0.06);
+      --catalog-shadow-hover: 0 14px 32px rgba(23, 32, 51, 0.12);
+      --catalog-focus: 0 0 0 3px #fff, 0 0 0 6px var(--catalog-blue-bright);
+      --catalog-transition: 220ms ease;
+
+      /* container — общий левый край для H1, поиска и первой карточки */
+      --catalog-container: 1250px;
+      --catalog-gutter: 20px;
+
+      /* ≥1200 px */
+      --pano-h: 300px;
+      --h1-size: clamp(48px, 4vw, 56px);
+      --stripe-w: 96px;
+      --stripe-h: 7px;
+      --search-h: 60px;
+    }
+
+    @media (max-width: 1199px) {
+      :root {
+        --pano-h: 240px;
+        --h1-size: clamp(36px, 3.7vw, 44px);
+        --stripe-w: 80px;
+        --stripe-h: 6px;
+        --search-h: 54px;
+      }
+    }
+
+    @media (max-width: 767px) {
+      :root {
+        --pano-h: 200px;
+        --h1-size: clamp(26px, 8vw, 32px);
+        --stripe-w: 60px;
+        --stripe-h: 5px;
+        --search-h: 48px;
+        --catalog-gutter: 14px;
+      }
+    }
+
+    /* Невысокий экран компьютера: показать первый ряд обложек */
+    @media (min-width: 1200px) and (max-height: 768px) {
+      :root { --pano-h: 230px; }
+    }
+    @media (min-width: 768px) and (max-width: 1199px) and (max-height: 768px) {
+      :root { --pano-h: 220px; }
     }
 
     body {
-        background: var(--bg-color);
-        font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+      background: var(--catalog-bg);
+      color: var(--catalog-text);
+      font-family: "Inter", "Segoe UI", system-ui, sans-serif;
     }
 
-    /* Hero Section */
-    .hero {
-        background: linear-gradient(135deg, var(--primary), var(--accent));
-        color: #fff;
-        padding: 80px 20px;
-        text-align: center;
-        box-shadow: inset 0 -2px 6px rgba(0, 0, 0, 0.15);
+    .catalog-page {
+      min-height: 100vh;
+      position: relative;
     }
 
-    .hero h1 {
-        font-size: 2.75rem;
-        font-weight: 700;
-        margin-bottom: 12px;
+    .catalog-container {
+      box-sizing: border-box;
+      margin: 0 auto;
+      max-width: var(--catalog-container);
+      padding-left: var(--catalog-gutter);
+      padding-right: var(--catalog-gutter);
+      width: 100%;
     }
 
-    .hero p {
-        font-size: 1.15rem;
-        opacity: 0.9;
+    .visually-hidden {
+      border: 0;
+      clip: rect(0 0 0 0);
+      height: 1px;
+      margin: -1px;
+      overflow: hidden;
+      padding: 0;
+      position: absolute;
+      white-space: nowrap;
+      width: 1px;
     }
 
-    /* Main container */
-    .courses {
-        max-width: 1250px;
-        margin: 0 auto;
-        padding: 50px 20px;
+    /* ---------- Scroll progress (как в courses2) ---------- */
+    .catalog-scroll-progress {
+      background: rgba(219, 234, 254, 0.35);
+      height: 3px;
+      left: 0;
+      pointer-events: none;
+      position: fixed;
+      right: 0;
+      top: 0;
+      z-index: 9999;
     }
 
-    /* Filter bar */
-    .filter-box {
-        background: var(--card-bg);
-        border-radius: var(--radius);
-        padding: 25px;
-        box-shadow: var(--shadow);
-        margin-bottom: 40px;
+    .catalog-scroll-progress span {
+      background: linear-gradient(90deg, var(--catalog-navy), var(--catalog-blue-bright));
+      display: block;
+      height: 100%;
+      transform: scaleX(0);
+      transform-origin: left center;
+      width: 100%;
     }
 
-    .filter-box h2 {
-        font-size: 1.4rem;
-        color: var(--text-dark);
-        font-weight: 600;
-        margin-bottom: 20px;
+    /* ---------- Panorama ---------- */
+    .catalog-pano {
+      /* fallback, пока нет фотографии */
+      background: linear-gradient(180deg, #0a1430 0%, #13245a 55%, #2a3f73 80%, #c9d6ea 100%);
+      display: flex;
+      min-height: var(--pano-h);
+      overflow: hidden;
+      position: relative;
     }
 
-    .filters {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-        gap: 15px;
+    .catalog-pano__media,
+    .catalog-pano__media img {
+      display: block;
+      height: 100%;
+      inset: 0;
+      position: absolute;
+      width: 100%;
     }
 
-    .filters input,
-    .filters select {
-        padding: 12px 16px;
-        border: 1.5px solid #e5e7eb;
-        border-radius: var(--radius);
-        font-size: 15px;
-        transition: border var(--transition), box-shadow var(--transition);
-        outline: none;
-        background: #fff;
+    .catalog-pano__media img {
+      object-fit: cover;
+      object-position: 75% 55%;
     }
 
-    .filters input:focus,
-    .filters select:focus {
-        border-color: var(--primary);
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+    /* Локальное затемнение под текст: сходит в ноль до домика (~75%) */
+    .catalog-pano::after {
+      background: linear-gradient(90deg,
+        rgba(5, 11, 30, 0.72) 0%,
+        rgba(5, 11, 30, 0.5) 28%,
+        rgba(5, 11, 30, 0.18) 46%,
+        rgba(5, 11, 30, 0) 58%);
+      content: "";
+      inset: 0;
+      pointer-events: none;
+      position: absolute;
     }
 
-    /* Grid */
-    .course-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-        gap: 25px;
+    /* Снег (порт из KazNU-Winter.html) */
+    .catalog-snow {
+      height: 100%;
+      inset: 0;
+      pointer-events: none;
+      position: absolute;
+      width: 100%;
+      z-index: 1;
     }
 
-    /* Course card */
-    .course {
-        background: var(--card-bg);
-        border-radius: var(--radius);
-        box-shadow: var(--shadow);
-        overflow: hidden;
-        display: flex;
-        flex-direction: column;
-        transition: transform var(--transition), box-shadow var(--transition);
+    .catalog-snow-toggle {
+      align-items: center;
+      background: rgba(5, 11, 30, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 10px;
+      color: #fff;
+      cursor: pointer;
+      display: inline-flex;
+      font-size: 13px;
+      height: 34px;
+      justify-content: center;
+      position: absolute;
+      right: 14px;
+      top: 14px;
+      width: 34px;
+      z-index: 2;
     }
 
-    .course:hover {
-        transform: translateY(-6px);
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+    .catalog-snow-toggle:hover {
+      background: rgba(5, 11, 30, 0.7);
     }
 
-    .course img {
-        width: 100%;
-        height: 180px;
-        object-fit: cover;
+    .catalog-snow-toggle:focus-visible {
+      box-shadow: 0 0 0 3px #fff;
+      outline: none;
     }
 
-    .status {
-        position: absolute;
-        top: 15px;
-        right: 15px;
-        padding: 6px 12px;
-        background: var(--primary);
-        color: white;
-        font-size: 0.8rem;
-        font-weight: 600;
-        border-radius: 9999px;
-        text-transform: uppercase;
+    .catalog-pano__inner {
+      align-items: center;
+      display: flex;
+      /* нижнюю половину поиска перекрывает панорама — текст держим выше неё */
+      padding-bottom: calc(var(--search-h) / 2 + 16px);
+      padding-top: 28px;
+      position: relative;
+      z-index: 2;
     }
 
-    .status.completed {
-        background: #6b7280;
+    .catalog-pano h1 {
+      color: #fff !important;
+      font-size: var(--h1-size);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.08;
+      margin: 0;
+      max-width: 55%;
+      overflow-wrap: break-word;
+      text-shadow: 0 2px 18px rgba(5, 11, 30, 0.45);
     }
 
-    .course-content {
-        padding: 20px;
-        display: flex;
-        flex-direction: column;
-        flex-grow: 1;
+    .catalog-pano__text {
+      width: 100%;
     }
 
-    .course h3 {
-        font-size: 1.2rem;
-        font-weight: 600;
-        color: var(--text-dark);
-        margin-bottom: 8px;
+    /* Единственный праздничный акцент: статичная полоска */
+    .catalog-stripe {
+      background: repeating-linear-gradient(135deg, #d62839 0 7px, #fff 7px 14px);
+      border-radius: 999px;
+      box-shadow: 0 1px 4px rgba(5, 11, 30, 0.35);
+      display: block;
+      height: var(--stripe-h);
+      margin-top: 12px;
+      width: var(--stripe-w);
     }
 
-    .course h3 a {
-        text-decoration: none;
-        color: inherit;
-        transition: color var(--transition);
+    /* ---------- Search ---------- */
+    .catalog-search-wrap {
+      margin-top: calc(var(--search-h) / -2);
+      position: relative;
+      z-index: 5;
     }
 
-    .course h3 a:hover {
-        color: var(--primary);
+    .catalog-search {
+      align-items: center;
+      background: #fff;
+      border: 1px solid var(--catalog-border);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(5, 11, 30, 0.12);
+      box-sizing: border-box;
+      display: flex;
+      gap: 8px;
+      height: var(--search-h);
+      margin: 0;
+      padding: 0 6px 0 16px;
+      position: relative;
     }
 
-    .meta {
-        display: flex;
+    .catalog-search:focus-within {
+      border-color: var(--catalog-blue-bright);
+      box-shadow: 0 8px 24px rgba(5, 11, 30, 0.12), 0 0 0 3px rgba(37, 99, 235, 0.2);
+    }
+
+    .catalog-search__icon {
+      color: var(--catalog-muted);
+      flex: 0 0 auto;
+      height: 22px;
+      width: 22px;
+    }
+
+    .catalog-search input[type="search"] {
+      background: transparent !important;
+      border: 0 !important;
+      box-shadow: none !important;
+      color: var(--catalog-text);
+      flex: 1 1 auto;
+      font: inherit;
+      font-size: 16px;
+      height: 100% !important;
+      margin: 0 !important;
+      min-width: 0;
+      outline: none;
+      padding: 0 4px !important;
+    }
+
+    .catalog-search__submit {
+      background: var(--catalog-blue);
+      border: 0;
+      border-radius: 9px;
+      color: #fff;
+      cursor: pointer;
+      flex: 0 0 auto;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      height: calc(var(--search-h) - 12px);
+      padding: 0 22px;
+      transition: background var(--catalog-transition);
+    }
+
+    .catalog-search__submit:hover {
+      background: var(--catalog-navy);
+    }
+
+    .catalog-search__submit:focus-visible {
+      box-shadow: var(--catalog-focus);
+      outline: none;
+    }
+
+    /* ---------- Filters ---------- */
+    .catalog-filters {
+      align-items: center;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 22px;
+    }
+
+    .catalog-filters select {
+      appearance: none;
+      background-color: #fff;
+      background-image:
+        linear-gradient(45deg, transparent 50%, var(--catalog-blue) 50%),
+        linear-gradient(135deg, var(--catalog-blue) 50%, transparent 50%);
+      background-position: calc(100% - 19px) calc(50% - 2px), calc(100% - 14px) calc(50% - 2px);
+      background-repeat: no-repeat;
+      background-size: 5px 5px, 5px 5px;
+      border: 1px solid var(--catalog-border);
+      border-radius: 12px;
+      box-sizing: border-box !important;
+      color: var(--catalog-text);
+      cursor: pointer;
+      flex: 1 1 200px;
+      font: inherit;
+      font-size: 15px;
+      margin: 0 !important;
+      max-width: 100%;
+      min-height: 46px;
+      min-width: 0;
+      overflow: hidden;
+      padding: 10px 38px 10px 14px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .catalog-filters select:hover {
+      border-color: rgba(37, 99, 235, 0.45);
+    }
+
+    .catalog-filters select:focus-visible {
+      border-color: var(--catalog-blue-bright);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+      outline: none;
+    }
+
+    .catalog-reset {
+      background: transparent;
+      border: 1px solid var(--catalog-border);
+      border-radius: 12px;
+      color: var(--catalog-blue);
+      cursor: pointer;
+      flex: 0 0 auto;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      min-height: 46px;
+      padding: 0 18px;
+      transition: background var(--catalog-transition), border-color var(--catalog-transition);
+    }
+
+    .catalog-reset:hover {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+    }
+
+    .catalog-reset:focus-visible {
+      box-shadow: var(--catalog-focus);
+      outline: none;
+    }
+
+    .catalog-filter__count {
+      color: var(--catalog-muted);
+      flex-basis: 100%;
+      font-size: 0.86rem;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    /* ---------- Grid & cards ---------- */
+    .catalog-content {
+      padding-bottom: 85px;
+    }
+
+    .catalog-grid {
+      display: grid;
+      gap: 26px;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      margin-top: 28px;
+    }
+
+    .catalog-card {
+      background: #fff;
+      border: 1px solid var(--catalog-border);
+      border-radius: 14px;
+      box-shadow: var(--catalog-shadow);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+      position: relative;
+      transition: box-shadow var(--catalog-transition);
+    }
+
+    .catalog-card[hidden] {
+      display: none !important;
+    }
+
+    .catalog-card:hover {
+      box-shadow: var(--catalog-shadow-hover);
+    }
+
+    .catalog-card:focus-within {
+      box-shadow: var(--catalog-shadow-hover);
+      outline: 3px solid var(--catalog-blue-bright);
+      outline-offset: 2px;
+    }
+
+    .catalog-card__media {
+      background: #e8eef8;
+      position: relative;
+    }
+
+    .catalog-card img {
+      display: block;
+      height: 190px;
+      object-fit: cover;
+      width: 100%;
+    }
+
+    .catalog-status {
+      background: var(--catalog-blue);
+      border-radius: 999px;
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      padding: 6px 11px;
+      position: absolute;
+      right: 12px;
+      text-transform: uppercase;
+      top: 12px;
+    }
+
+    .catalog-status.completed {
+      background: #475569;
+    }
+
+    .catalog-card__content {
+      display: flex;
+      flex-direction: column;
+      flex-grow: 1;
+      padding: 20px;
+    }
+
+    .catalog-card h3 {
+      color: var(--catalog-text);
+      font-size: 1.15rem;
+      font-weight: 800;
+      line-height: 1.38;
+      margin: 0 0 10px;
+    }
+
+    .catalog-card h3 a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .catalog-card h3 a:hover {
+      color: var(--catalog-blue);
+    }
+
+    .catalog-card h3 a:focus-visible {
+      outline: none;
+      text-decoration: underline;
+    }
+
+    .catalog-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .catalog-tag {
+      background: #eff6ff;
+      border: 1px solid #dbeafe;
+      border-radius: 999px;
+      color: var(--catalog-blue);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 4px 10px;
+    }
+
+    .catalog-details {
+      color: var(--catalog-muted);
+      flex-grow: 1;
+      font-size: 0.9rem;
+      line-height: 1.6;
+      margin-bottom: 18px;
+    }
+
+    .catalog-details span {
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .catalog-button {
+      background: var(--catalog-blue);
+      border-radius: 12px;
+      color: #fff !important;
+      font-weight: 700;
+      padding: 12px 16px;
+      text-align: center;
+      text-decoration: none !important;
+      transition: background var(--catalog-transition);
+    }
+
+    .catalog-button:hover {
+      background: var(--catalog-navy);
+    }
+
+    .catalog-button:focus-visible {
+      outline: none;
+      text-decoration: underline !important;
+    }
+
+    .catalog-empty {
+      color: var(--catalog-muted);
+      grid-column: 1 / -1;
+      padding: 70px 20px;
+      text-align: center;
+    }
+
+    .catalog-empty h3 {
+      color: var(--catalog-text);
+      font-size: 1.2rem;
+      margin: 0 0 8px;
+    }
+
+    .catalog-empty p {
+      margin: 0;
+    }
+
+    /* ---------- Tablet ---------- */
+    @media (max-width: 1199px) {
+      .catalog-pano h1 { max-width: 60%; }
+    }
+
+    /* ---------- Phone ---------- */
+    @media (max-width: 767px) {
+      .catalog-pano__media img {
+        object-position: 70% 70%;
+      }
+
+      /* тёмное небо слева вверху */
+      .catalog-pano::after {
+        background: linear-gradient(160deg,
+          rgba(5, 11, 30, 0.7) 0%,
+          rgba(5, 11, 30, 0.35) 35%,
+          rgba(5, 11, 30, 0) 60%);
+      }
+
+      .catalog-pano__inner {
+        align-items: flex-start;
+        padding-bottom: 24px;
+        padding-top: 22px;
+      }
+
+      .catalog-pano h1 {
+        max-width: 70%;
+      }
+
+      /* поиск целиком под изображением */
+      .catalog-search-wrap {
+        margin-top: 12px;
+      }
+
+      .catalog-search {
+        box-shadow: 0 4px 14px rgba(5, 11, 30, 0.08);
+        padding-left: 12px;
+      }
+
+      .catalog-search__submit {
+        padding: 0 14px;
+      }
+
+      .catalog-filters select {
+        flex-basis: calc(50% - 6px);
+      }
+
+      .catalog-grid {
+        gap: 18px;
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* 320 px: кнопка поиска отдельной строкой */
+    @media (max-width: 359px) {
+      .catalog-search {
         flex-wrap: wrap;
-        gap: 8px;
-        margin-bottom: 12px;
+        height: auto;
+        padding: 0 12px 12px;
+      }
+
+      .catalog-search__icon { margin-top: 13px; align-self: flex-start; }
+
+      .catalog-search input[type="search"] {
+        flex-basis: calc(100% - 40px);
+        height: var(--search-h) !important;
+      }
+
+      .catalog-search__submit {
+        height: 44px;
+        width: 100%;
+      }
+
+      .catalog-filters select {
+        flex-basis: 100%;
+      }
     }
 
-    .tag {
-        background: #eff6ff;
-        color: var(--accent);
-        font-weight: 600;
-        font-size: 0.8rem;
-        padding: 4px 10px;
-        border-radius: 6px;
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+      }
     }
-
-    .details {
-        flex-grow: 1;
-        color: var(--text-muted);
-        font-size: 0.9rem;
-        margin-bottom: 15px;
-    }
-
-    .details span {
-        display: block;
-        margin-bottom: 4px;
-    }
-
-    .course a.btn {
-        background: var(--primary);
-        color: #fff;
-        text-align: center;
-        padding: 12px;
-        border-radius: var(--radius);
-        font-weight: 600;
-        transition: background var(--transition);
-        text-decoration: none;
-    }
-
-    .course a.btn:hover {
-        background: var(--accent);
-    }
-
-    /* Empty state */
-    .no-results {
-        text-align: center;
-        padding: 80px 20px;
-        color: var(--text-muted);
-    }
-
-    .no-results span {
-        font-size: 3rem;
-        display: block;
-        margin-bottom: 15px;
-    }
-
-    @media (max-width: 600px) {
-        .hero h1 {
-            font-size: 2rem;
-        }
-
-        .hero p {
-            font-size: 1rem;
-        }
-    }
-
-    /*    BETA    */
-    .snowflake {
-        position: absolute;
-        color: #f1f3f6;
-        line-height: 1;
-        pointer-events: none;
-        -webkit-user-select: none;
-        -moz-user-select: none;
-        -ms-user-select: none;
-        user-select: none;
-        -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
-    }
-
-    .snowflake-solid {
-        -webkit-border-radius: 50%;
-        -moz-border-radius: 50%;
-        border-radius: 50%;
-        background: #fff;
-    }
-</style>
+  </style>
 </%block>
 
 <%block name="content">
-<div class="hero">
-    <h1 style="color: white !important;">${_("Courses")}</h1>
-    <p>${_("Explore our collection of educational programs and start learning today")}</p>
-</div>
+  <div class="catalog-page">
+    <div class="catalog-scroll-progress" aria-hidden="true">
+      <span id="catalogScrollProgress"></span>
+    </div>
 
-<div class="courses">
-    <div class="filter-box">
-        <h2>${_("Filter Courses")}</h2>
-        <div class="filters">
+    <section class="catalog-pano" aria-labelledby="catalogTitle">
+      <picture class="catalog-pano__media" aria-hidden="true">
+        <source media="(max-width: 767px)" srcset="${static.url('images/winter/catalog-panorama-mobile.jpg')}">
+        <img
+          src="${static.url('images/winter/catalog-panorama-desktop.jpg')}"
+          alt=""
+          fetchpriority="high"
+          decoding="async"
+          onerror="this.style.display='none'"
+        >
+      </picture>
+      <canvas class="catalog-snow" id="catalogSnow" aria-hidden="true"></canvas>
+      <button class="catalog-snow-toggle" id="catalogSnowToggle" type="button"
+              aria-pressed="false" aria-label="${_('Pause animation')}" title="${_('Pause animation')}">&#10074;&#10074;</button>
+
+      <div class="catalog-container catalog-pano__inner">
+        <div class="catalog-pano__text">
+          <h1 id="catalogTitle">${_("Course catalog")}</h1>
+          <span class="catalog-stripe" aria-hidden="true"></span>
+        </div>
+      </div>
+    </section>
+
+    <main class="catalog-content">
+      <div class="catalog-container">
+        <div class="catalog-search-wrap">
+          <form class="catalog-search" id="catalogSearchForm" role="search" action="" onsubmit="return false;">
+            <svg class="catalog-search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="M20 20l-3.5-3.5"></path>
+            </svg>
+            <label class="visually-hidden" for="searchInput">${_('Search by course name')}</label>
             <input
-                type="text"
-                id="searchInput"
-                placeholder="${_('Search by course name...')}"
-                onkeyup="filterCourses()"
+              type="search"
+              id="searchInput"
+              name="search"
+              autocomplete="off"
+              placeholder="${_('Search by course name...')}"
             />
+            <button class="catalog-search__submit" type="submit">${_('Search')}</button>
+          </form>
+        </div>
 
-            <select id="languageFilter" onchange="filterCourses()">
-                <option value="">${_('All languages')}</option>
-                % for lang in sorted(set([c.language for c in courses if c.language])):
+        <section aria-labelledby="catalogFilterTitle">
+          <h2 class="visually-hidden" id="catalogFilterTitle">${_("Filter Courses")}</h2>
+          <div class="catalog-filters">
+            <select id="languageFilter" aria-label="${_('Filter by language')}">
+              <option value="">${_('All languages')}</option>
+              % for lang in sorted(set([c.language for c in courses if c.language])):
                 <option value="${lang}">${_(lang)}</option>
-                % endfor
+              % endfor
             </select>
 
-            <select id="statusFilter" onchange="filterCourses()">
-                <option value="">${_('All statuses')}</option>
-                <option value="ongoing">${_('Ongoing')}</option>
-                <option value="completed">${_('Completed')}</option>
+            <select id="statusFilter" aria-label="${_('Filter by status')}">
+              <option value="">${_('All statuses')}</option>
+              <option value="ongoing">${_('Ongoing')}</option>
+              <option value="completed">${_('Completed')}</option>
             </select>
 
-            <select id="orgFilter" onchange="filterCourses()">
-                <option value="">${_('All organizations')}</option>
-                % for org in sorted(set([c.display_org_with_default for c in courses])):
-                <option value="${org}">${_(org)}</option>
-                % endfor
+            <select id="orgFilter" aria-label="${_('Filter by organization')}">
+              <option value="">${_('All organizations')}</option>
+              % for org in sorted(set([c.display_org_with_default for c in courses if c.display_org_with_default])):
+                <option value="${org}">${org}</option>
+              % endfor
             </select>
-        </div>
-    </div>
 
-    <div class="course-grid" id="courseList">
-        % if courses:
-        % for course in courses:
-        <%
-        from django.utils import timezone
-        now = timezone.now()
-        status = "completed" if course.end and course.end < now else "ongoing"
-        status_text = _('Completed') if status == "completed" else _('Ongoing')
-        %>
-        <div class="course"
-             data-title="${course.display_name.lower()}"
-             data-language="${course.language or ''}"
-             data-status="${status}"
-             data-org="${course.display_org_with_default}">
-            <div style="position: relative;">
-                <img
-                    src="${course.course_image_url if hasattr(course, 'course_image_url') else '/static/images/goalreminder-mobile-hero.png'}"
-                    alt="${course.display_name}">
-                <div class="status ${status}">${status_text}</div>
-            </div>
-            <div class="course-content">
-                <h3><a href="/courses/${course.id}/about">${course.display_name}</a></h3>
-                <div class="meta">
-                    <span class="tag">${course.display_org_with_default}</span>
+            <select id="facultyFilter" aria-label="${_('Filter by faculty')}">
+              <option value="">${_('All faculties')}</option>
+              % for faculty in sorted(set([c.faculty for c in courses if c.faculty])):
+                <option value="${faculty}">${_(faculty)}</option>
+              % endfor
+            </select>
+
+            <button class="catalog-reset" id="catalogReset" type="button">${_("Clear filters")}</button>
+
+            <p class="catalog-filter__count" id="catalogResultsCount" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <div class="catalog-grid" id="courseList">
+          % if courses:
+            % for course in courses:
+              <%
+                now = timezone.now()
+                status = "completed" if course.end and course.end < now else "ongoing"
+                status_text = _('Completed') if status == "completed" else _('Ongoing')
+              %>
+              <article
+                class="catalog-card"
+                data-title="${(course.display_name or '').lower()}"
+                data-language="${course.language or ''}"
+                data-status="${status}"
+                data-org="${course.display_org_with_default or ''}"
+                data-faculty="${course.faculty or ''}"
+              >
+                <div class="catalog-card__media">
+                  <img
+                    src="${course.course_image_url if hasattr(course, 'course_image_url') else '/static/images/default-course.jpg'}"
+                    alt="${course.display_name or _('Course')}"
+                    loading="lazy"
+                  >
+                  <div class="catalog-status ${status}">${status_text}</div>
+                </div>
+
+                <div class="catalog-card__content">
+                  <h3><a href="/courses/${course.id}/about">${course.display_name}</a></h3>
+
+                  <div class="catalog-meta">
+                    <span class="catalog-tag">${course.display_org_with_default}</span>
                     % if course.language:
-                    <span class="tag">${course.language}</span>
+                      <span class="catalog-tag">${course.language}</span>
                     % endif
-                </div>
-                <div class="details">
-                    <span>${_('Start')}
-                        : ${course.start.strftime('%Y-%m-%d') if course.start else _('Not specified')}</span>
+                  </div>
+
+                  <div class="catalog-details">
+                    <span>${_('Start')}: ${course.start.strftime('%Y-%m-%d') if course.start else _('Not specified')}</span>
                     <span>${_('End')}: ${course.end.strftime('%Y-%m-%d') if course.end else _('Not specified')}</span>
+                  </div>
+
+                  <a href="/courses/${course.id}/about" class="catalog-button">${_('Go to course')}</a>
                 </div>
-                <a href="/courses/${course.id}/about" class="btn">${_('Go to course')}</a>
+              </article>
+            % endfor
+          % else:
+            <div class="catalog-empty">
+              <h3>${_('No courses found')}</h3>
+              <p>${_('There are currently no available courses')}</p>
             </div>
+          % endif
         </div>
-        % endfor
-        % else:
-        <div class="no-results">
-            <span>📚</span>
-            <h3>${_('No courses found')}</h3>
-            <p>${_('There are currently no available courses')}</p>
-        </div>
-        % endif
-    </div>
-</div>
+      </div>
+    </main>
+  </div>
 
-<script>
-    function filterCourses() {
-        const query = document.getElementById("searchInput").value.toLowerCase().trim();
-        const lang = document.getElementById("languageFilter").value;
-        const status = document.getElementById("statusFilter").value;
-        const org = document.getElementById("orgFilter").value;
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+  <script>
+    (function () {
+      "use strict";
 
-        const cards = document.querySelectorAll("#courseList .course");
-        let visible = 0;
+      var searchForm = document.getElementById("catalogSearchForm");
+      var searchInput = document.getElementById("searchInput");
+      var selects = {
+        language: document.getElementById("languageFilter"),
+        status: document.getElementById("statusFilter"),
+        org: document.getElementById("orgFilter"),
+        faculty: document.getElementById("facultyFilter")
+      };
+      var resetButton = document.getElementById("catalogReset");
+      var resultsCount = document.getElementById("catalogResultsCount");
+      var scrollProgress = document.getElementById("catalogScrollProgress");
+      var courseList = document.getElementById("courseList");
+      var cards = Array.prototype.slice.call(courseList.querySelectorAll(".catalog-card"));
+      var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var emptyMessage = "${_('No courses found')}";
+      var shownMessage = "${_('Shown')}";
 
-        cards.forEach(card => {
-            const title = card.getAttribute("data-title");
-            const cardLang = card.getAttribute("data-language");
-            const cardStatus = card.getAttribute("data-status");
-            const cardOrg = card.getAttribute("data-org");
+      function animateVisibleCard(card) {
+        if (reduceMotion || !window.gsap) {
+          return;
+        }
+        gsap.fromTo(card, { autoAlpha: 0, y: 10 }, {
+          autoAlpha: 1,
+          clearProps: "opacity,transform,visibility",
+          duration: 0.3,
+          ease: "power2.out",
+          y: 0
+        });
+      }
 
-            const matches =
-                (!query || title.includes(query)) &&
-                (!lang || cardLang === lang) &&
-                (!status || cardStatus === status) &&
-                (!org || cardOrg === org);
+      function updateEmptyState(visible) {
+        var emptyState = courseList.querySelector(".catalog-empty[data-filter-empty]");
+        if (!visible && cards.length && !emptyState) {
+          emptyState = document.createElement("div");
+          emptyState.className = "catalog-empty";
+          emptyState.setAttribute("data-filter-empty", "true");
+          emptyState.innerHTML = "<h3>" + emptyMessage + "</h3>";
+          courseList.appendChild(emptyState);
+        } else if (visible && emptyState) {
+          emptyState.remove();
+        }
+      }
 
-            card.style.display = matches ? "flex" : "none";
-            if (matches) visible++;
+      // Длинные значения фильтров: полный текст выбранного пункта в подсказке
+      function syncSelectTitle(select) {
+        var option = select.options[select.selectedIndex];
+        select.title = option ? option.text : "";
+      }
+
+      function filterCourses() {
+        if (window.gsap) {
+          gsap.killTweensOf(cards);
+          gsap.set(cards, { clearProps: "opacity,transform,visibility" });
+        }
+
+        var query = searchInput.value.toLowerCase().trim();
+        var values = {
+          language: selects.language.value,
+          status: selects.status.value,
+          org: selects.org.value,
+          faculty: selects.faculty.value
+        };
+        var visible = 0;
+
+        cards.forEach(function (card) {
+          var wasHidden = card.hidden;
+          var matches =
+            (!query || card.dataset.title.indexOf(query) !== -1) &&
+            (!values.language || card.dataset.language === values.language) &&
+            (!values.status || card.dataset.status === values.status) &&
+            (!values.org || card.dataset.org === values.org) &&
+            (!values.faculty || card.dataset.faculty === values.faculty);
+
+          card.hidden = !matches;
+          if (matches) {
+            visible += 1;
+            if (wasHidden) {
+              animateVisibleCard(card);
+            }
+          }
         });
 
-        const emptyState = document.querySelector(".no-results");
-        if (!visible && !emptyState) {
-            const div = document.createElement("div");
-            div.className = "no-results";
-            div.innerHTML = `<span>🔍</span><h3>${_('No courses found')}</h3>`;
-            document.getElementById("courseList").appendChild(div);
-        } else if (visible && emptyState) {
-            emptyState.remove();
+        resultsCount.textContent = shownMessage + ": " + visible + " / " + cards.length;
+        updateEmptyState(visible);
+      }
+
+      searchInput.addEventListener("input", filterCourses);
+      searchForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        filterCourses();
+      });
+
+      Object.keys(selects).forEach(function (key) {
+        var select = selects[key];
+        syncSelectTitle(select);
+        select.addEventListener("change", function () {
+          syncSelectTitle(select);
+          filterCourses();
+        });
+      });
+
+      resetButton.addEventListener("click", function () {
+        searchInput.value = "";
+        Object.keys(selects).forEach(function (key) {
+          selects[key].value = "";
+          syncSelectTitle(selects[key]);
+        });
+        filterCourses();
+        searchInput.focus();
+      });
+
+      filterCourses();
+
+      var scrollTicking = false;
+      function updateScrollProgress() {
+        var documentHeight = document.documentElement.scrollHeight - window.innerHeight;
+        var progress = documentHeight > 0 ? window.pageYOffset / documentHeight : 0;
+        scrollProgress.style.transform = "scaleX(" + Math.min(Math.max(progress, 0), 1) + ")";
+        scrollTicking = false;
+      }
+      window.addEventListener("scroll", function () {
+        if (!scrollTicking) {
+          window.requestAnimationFrame(updateScrollProgress);
+          scrollTicking = true;
         }
-    }
-</script>
-<script>
-/*!
- * Snowfall.js v1.1 (http://cople.github.io/Snowfall.js/)
- */
-(function(window, document, undefined) {
+      }, { passive: true });
+      updateScrollProgress();
 
-    "use strict";
+      /* ===== Снег на панораме (логика из KazNU-Winter.html) ===== */
+      (function snow() {
+        var el = document.getElementById("catalogSnow");
+        var toggle = document.getElementById("catalogSnowToggle");
+        if (!el || !el.getContext) {
+          return;
+        }
+        var ctx = el.getContext("2d");
+        var MAX = 1500;
+        var flakes = [];
+        for (var k = 0; k < MAX; k++) {
+          flakes.push([Math.random(), Math.random(), Math.random(), Math.random() * 6]);
+        }
+        var pauseLabel = "${_('Pause animation')}";
+        var playLabel = "${_('Play animation')}";
+        var stopped = reduceMotion;
+        var t = 0;
+        var last = 0;
+        var frame = null;
 
-    var winWidth = window.innerWidth,
-        winHeight = window.innerHeight,
-        defaultOptions = {
-            minSize: 10,
-            maxSize: 30,
-            type: "text",
-            content: "&#10052",
-            fadeOut: true,
-            autoplay: true,
-            interval: 200
-        };
+        function density() {
+          // на телефонах меньше частиц
+          return window.innerWidth < 768 ? 0.6 : 1;
+        }
 
-    function cssPrefix(propertyName) {
-        var capitalizePropertyName = propertyName.charAt(0).toUpperCase() + propertyName.slice(1),
-            tempDiv = document.createElement("div"),
-            style = tempDiv.style,
-            vendorPrefixes = ["Webkit", "Moz", "ms", "O"];
+        function draw(dt) {
+          var w = el.clientWidth;
+          var h = el.clientHeight;
+          var rect = el.getBoundingClientRect();
+          if (!w || rect.bottom < 0 || rect.top > window.innerHeight) {
+            return;
+          }
+          if (el.width !== w || el.height !== h) {
+            el.width = w;
+            el.height = h;
+          }
+          ctx.clearRect(0, 0, w, h);
+          var d = density();
+          var count = Math.min(MAX, w * h / 1120 * d);
+          ctx.fillStyle = "#fff";
+          for (var j = 0; j < count; j++) {
+            var f = flakes[j];
+            var z = f[2];
+            var r = 0.6 + z * z * 2.7;
+            f[1] = (f[1] + dt * (19 + z * 56) / h) % 1;
+            f[0] = (f[0] + 1 + dt * (10 * d + 9 * Math.sin(t + f[3])) / w) % 1;
+            ctx.globalAlpha = 0.35 + 0.6 * Math.abs(Math.sin(t * 0.65 + f[3]));
+            ctx.beginPath();
+            ctx.arc(f[0] * w, f[1] * h, r, 0, 7);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
 
-        if (propertyName in style) return propertyName;
+        function loop(now) {
+          if (now - last >= 30) {
+            var dt = Math.min(0.07, (now - last) / 1000);
+            last = now;
+            t += dt;
+            draw(dt);
+          }
+          frame = window.requestAnimationFrame(loop);
+        }
 
-        for (var i = 0, l = vendorPrefixes.length; i < l; i++) {
-            var name = vendorPrefixes[i] + capitalizePropertyName;
-            if (name in style) return name;
-        };
+        function sync() {
+          window.cancelAnimationFrame(frame);
+          toggle.innerHTML = stopped ? "&#9654;" : "&#10074;&#10074;";
+          toggle.setAttribute("aria-pressed", stopped ? "true" : "false");
+          toggle.setAttribute("aria-label", stopped ? playLabel : pauseLabel);
+          toggle.title = stopped ? playLabel : pauseLabel;
+          draw(0);
+          if (!stopped) {
+            last = performance.now();
+            frame = window.requestAnimationFrame(loop);
+          }
+        }
 
-        return null;
-    };
-
-    var cssPrefixedNames = {
-            "transform": cssPrefix("transform"),
-            "transition": cssPrefix("transition")
-        },
-        transitionendEventName = {
-            "WebkitTransition": "webkitTransitionEnd",
-            "OTransition": "oTransitionEnd",
-            "Moztransition": "transitionend",
-            "transition": "transitionend"
-        }[cssPrefixedNames.transition];
-
-    function random(min, max, deviation) {
-        if (deviation) {
-            deviation *= max;
-            max = max + deviation;
-            min = max - deviation;
-        } else {
-            min = min || 0;
-        };
-        return parseInt(Math.random() * (max - min + 1) + min);
-    };
-
-    function extend(target, source) {
-        for (var prop in source) {
-            target[prop] = source[prop];
-        };
-        return target;
-    };
-
-    function setStyle(element, rules) {
-        for (var name in rules) {
-            element.style[cssPrefixedNames[name] || name] = rules[name];
-        };
-    };
-
-    var hidden, visibilityChange;
-    if (typeof document.hidden !== "undefined") {
-        hidden = "hidden";
-        visibilityChange = "visibilitychange";
-    } else if (typeof document.mozHidden !== "undefined") {
-        hidden = "mozHidden";
-        visibilityChange = "mozvisibilitychange";
-    } else if (typeof document.msHidden !== "undefined") {
-        hidden = "msHidden";
-        visibilityChange = "msvisibilitychange";
-    } else if (typeof document.webkitHidden !== "undefined") {
-        hidden = "webkitHidden";
-        visibilityChange = "webkitvisibilitychange";
-    };
-
-    window.addEventListener("resize", function() {
-        winHeight = window.innerHeight;
-        winWidth = window.innerWidth;
-    }, false);
-
-    function Snowfall(newOptions) {
-
-        var _ = this,
-            queue = [],
-            options = defaultOptions,
-            $snowfield = document.createElement("div"),
-            isImage, cntLength, $snowflake, timer;
-
-        _.config = function(newOptions) {
-            extend(options, newOptions);
-
-            isImage = options.type == "image";
-            cntLength = options.content.length;
-
-            $snowflake = isImage ? new Image() : document.createElement("div");
-            $snowflake.className = "snowflake snowflake-" + options.type;
-            $snowflake.dataset.type = options.type;
-        };
-
-        _.config(newOptions);
-
-        function Snowflake() {
-            var _$snowflake = $snowflake.cloneNode();
-            if (options.type != "solid") {
-                _$snowflake[isImage ? "src" : "innerHTML"] = typeof options.content == "string" ? options.content : options.content[cntLength == 0 ? 0 : Math.floor(Math.random() * cntLength)];
-            };
-
-            return _$snowflake;
-        };
-
-        function snowAnimate() {
-            var size = random(options.minSize, options.maxSize),
-                top = -2 * size,
-                left = random(0, winWidth - size),
-                opacity = random(5, 10) / 10,
-                angle = random(null, winHeight * 0.8, 1),
-                translateX = random(-100, 100),
-                translateY = winHeight + size * 2,
-                duration = random(null, winHeight * 20, 0.2),
-                _$snowflake;
-
-            if (queue.length) {
-                _$snowflake = queue.shift();
-                if (_$snowflake.dataset.type != options.type) _$snowflake = new Snowflake();
-            } else {
-                _$snowflake = new Snowflake();
-            };
-
-            var styleRules = {
-                "top": top + "px",
-                "left": left + "px",
-                "opacity": opacity,
-                "transform": "none",
-                "transition": duration + "ms linear"
-            };
-
-            switch (options.type) {
-                case "solid":
-                    styleRules.width = styleRules.height = size + "px";
-                    break;
-                case "text":
-                    styleRules["font-size"] = size + "px";
-                    break;
-                case "image":
-                    styleRules.width = size + "px";
-                    break;
-            };
-
-            setStyle(_$snowflake, styleRules);
-
-            $snowfield.appendChild(_$snowflake);
-
-            setTimeout(function() {
-                setStyle(_$snowflake, {
-                    "transform": "translate(" + translateX + "px," + translateY + "px) rotate(" + angle + "deg)",
-                    "opacity": options.fadeOut ? 0 : opacity
-                });
-            }, 100);
-        };
-
-        _.playing = 0;
-
-        _.play = function() {
-            if (_.playing) return;
-            timer = setInterval(snowAnimate, options.interval);
-            _.playing = 1;
-        };
-
-        _.stop = function() {
-            if (!_.playing) return;
-            clearInterval(timer);
-            timer = null;
-            _.playing = 0;
-        };
-
-        document.addEventListener(visibilityChange, function() {
-            document[hidden] ? _.stop() : _.play();
-        }, false);
-
-        $snowfield.addEventListener(transitionendEventName, function(e) {
-            var snowflake = e.target || e.srcElement;
-            $snowfield.removeChild(snowflake);
-            queue.push(snowflake);
-        }, false);
-
-        $snowfield.className = "snowfield";
-        document.body.appendChild($snowfield);
-
-        options.autoplay && _.play();
-
-        return _;
-    };
-
-    window.Snowfall = Snowfall;
-
-})(window, document);
-new Snowfall();
-</script>
+        toggle.addEventListener("click", function () {
+          stopped = !stopped;
+          sync();
+        });
+        window.addEventListener("resize", function () { draw(0); });
+        sync();
+      })();
+    })();
+  </script>
 </%block>
