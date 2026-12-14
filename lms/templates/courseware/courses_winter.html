@@ -35,8 +35,6 @@
       /* ≥1200 px */
       --pano-h: 300px;
       --h1-size: clamp(48px, 4vw, 56px);
-      --stripe-w: 96px;
-      --stripe-h: 7px;
       --search-h: 60px;
     }
 
@@ -44,8 +42,6 @@
       :root {
         --pano-h: 240px;
         --h1-size: clamp(36px, 3.7vw, 44px);
-        --stripe-w: 80px;
-        --stripe-h: 6px;
         --search-h: 54px;
       }
     }
@@ -54,8 +50,6 @@
       :root {
         --pano-h: 200px;
         --h1-size: clamp(26px, 8vw, 32px);
-        --stripe-w: 60px;
-        --stripe-h: 5px;
         --search-h: 48px;
         --catalog-gutter: 14px;
       }
@@ -126,7 +120,9 @@
     .catalog-pano {
       /* fallback, пока нет фотографии */
       background: linear-gradient(180deg, #0a1430 0%, #13245a 55%, #2a3f73 80%, #c9d6ea 100%);
+      aspect-ratio: 3 / 1;
       display: flex;
+      max-height: 640px;
       min-height: var(--pano-h);
       overflow: hidden;
       position: relative;
@@ -159,7 +155,7 @@
       position: absolute;
     }
 
-    /* Снег (порт из KazNU-Winter.html) */
+    /* Снег на canvas (как в KazNU-Winter.html) */
     .catalog-snow {
       height: 100%;
       inset: 0;
@@ -167,33 +163,6 @@
       position: absolute;
       width: 100%;
       z-index: 1;
-    }
-
-    .catalog-snow-toggle {
-      align-items: center;
-      background: rgba(5, 11, 30, 0.45);
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      border-radius: 10px;
-      color: #fff;
-      cursor: pointer;
-      display: inline-flex;
-      font-size: 13px;
-      height: 34px;
-      justify-content: center;
-      position: absolute;
-      right: 14px;
-      top: 14px;
-      width: 34px;
-      z-index: 2;
-    }
-
-    .catalog-snow-toggle:hover {
-      background: rgba(5, 11, 30, 0.7);
-    }
-
-    .catalog-snow-toggle:focus-visible {
-      box-shadow: 0 0 0 3px #fff;
-      outline: none;
     }
 
     .catalog-pano__inner {
@@ -212,25 +181,16 @@
       font-weight: 800;
       letter-spacing: -0.02em;
       line-height: 1.08;
-      margin: 0;
+      margin: 0 !important;
       max-width: 55%;
+      padding: 0 !important;
+      text-align: left !important;
       overflow-wrap: break-word;
       text-shadow: 0 2px 18px rgba(5, 11, 30, 0.45);
     }
 
     .catalog-pano__text {
       width: 100%;
-    }
-
-    /* Единственный праздничный акцент: статичная полоска */
-    .catalog-stripe {
-      background: repeating-linear-gradient(135deg, #d62839 0 7px, #fff 7px 14px);
-      border-radius: 999px;
-      box-shadow: 0 1px 4px rgba(5, 11, 30, 0.35);
-      display: block;
-      height: var(--stripe-h);
-      margin-top: 12px;
-      width: var(--stripe-w);
     }
 
     /* ---------- Search ---------- */
@@ -448,6 +408,7 @@
       right: 12px;
       text-transform: uppercase;
       top: 12px;
+      z-index: 2;
     }
 
     .catalog-status.completed {
@@ -557,6 +518,10 @@
 
     /* ---------- Phone ---------- */
     @media (max-width: 767px) {
+      .catalog-pano {
+        aspect-ratio: 15 / 8;
+      }
+
       .catalog-pano__media img {
         object-position: 70% 70%;
       }
@@ -656,14 +621,11 @@
           onerror="this.style.display='none'"
         >
       </picture>
-      <canvas class="catalog-snow" id="catalogSnow" aria-hidden="true"></canvas>
-      <button class="catalog-snow-toggle" id="catalogSnowToggle" type="button"
-              aria-pressed="false" aria-label="${_('Pause animation')}" title="${_('Pause animation')}">&#10074;&#10074;</button>
+      <canvas class="catalog-snow" aria-hidden="true"></canvas>
 
       <div class="catalog-container catalog-pano__inner">
         <div class="catalog-pano__text">
           <h1 id="catalogTitle">${_("Course catalog")}</h1>
-          <span class="catalog-stripe" aria-hidden="true"></span>
         </div>
       </div>
     </section>
@@ -746,6 +708,7 @@
                     alt="${course.display_name or _('Course')}"
                     loading="lazy"
                   >
+                  <canvas class="catalog-snow" aria-hidden="true"></canvas>
                   <div class="catalog-status ${status}">${status_text}</div>
                 </div>
 
@@ -912,58 +875,66 @@
       }, { passive: true });
       updateScrollProgress();
 
-      /* ===== Снег на панораме (логика из KazNU-Winter.html) ===== */
+      /* ===== Снег: панорама + обложки курсов (логика из KazNU-Winter.html) ===== */
       (function snow() {
-        var el = document.getElementById("catalogSnow");
-        var toggle = document.getElementById("catalogSnowToggle");
-        if (!el || !el.getContext) {
-          return;
-        }
-        var ctx = el.getContext("2d");
         var MAX = 1500;
-        var flakes = [];
-        for (var k = 0; k < MAX; k++) {
-          flakes.push([Math.random(), Math.random(), Math.random(), Math.random() * 6]);
-        }
-        var pauseLabel = "${_('Pause animation')}";
-        var playLabel = "${_('Play animation')}";
-        var stopped = reduceMotion;
+        var scenes = Array.prototype.map.call(document.querySelectorAll(".catalog-snow"), function (el) {
+          var flakes = [];
+          for (var k = 0; k < MAX; k++) {
+            flakes.push([Math.random(), Math.random(), Math.random(), Math.random() * 6]);
+          }
+          var host = el.parentNode;
+          return {
+            el: el,
+            ctx: el.getContext("2d"),
+            cover: !host.classList.contains("catalog-pano"),
+            hoverHost: host.closest(".catalog-card") || host,
+            flakes: flakes
+          };
+        });
         var t = 0;
         var last = 0;
-        var frame = null;
 
         function density() {
-          // на телефонах меньше частиц
           return window.innerWidth < 768 ? 0.6 : 1;
         }
 
         function draw(dt) {
-          var w = el.clientWidth;
-          var h = el.clientHeight;
-          var rect = el.getBoundingClientRect();
-          if (!w || rect.bottom < 0 || rect.top > window.innerHeight) {
-            return;
-          }
-          if (el.width !== w || el.height !== h) {
-            el.width = w;
-            el.height = h;
-          }
-          ctx.clearRect(0, 0, w, h);
           var d = density();
-          var count = Math.min(MAX, w * h / 1120 * d);
-          ctx.fillStyle = "#fff";
-          for (var j = 0; j < count; j++) {
-            var f = flakes[j];
-            var z = f[2];
-            var r = 0.6 + z * z * 2.7;
-            f[1] = (f[1] + dt * (19 + z * 56) / h) % 1;
-            f[0] = (f[0] + 1 + dt * (10 * d + 9 * Math.sin(t + f[3])) / w) % 1;
-            ctx.globalAlpha = 0.35 + 0.6 * Math.abs(Math.sin(t * 0.65 + f[3]));
-            ctx.beginPath();
-            ctx.arc(f[0] * w, f[1] * h, r, 0, 7);
-            ctx.fill();
+          for (var n = 0; n < scenes.length; n++) {
+            var sc = scenes[n];
+            var el = sc.el;
+            var w = el.clientWidth;
+            var h = el.clientHeight;
+            if (!w) {
+              continue;
+            }
+            var rect = el.getBoundingClientRect();
+            if (rect.bottom < 0 || rect.top > window.innerHeight) {
+              continue;
+            }
+            if (el.width !== w || el.height !== h) {
+              el.width = w;
+              el.height = h;
+            }
+            var ctx = sc.ctx;
+            ctx.clearRect(0, 0, w, h);
+            var hover = sc.cover && sc.hoverHost.matches(":hover") ? 2 : 1;
+            var count = Math.min(MAX, w * h / (sc.cover ? 1500 : 1120) * d * hover);
+            ctx.fillStyle = "#fff";
+            for (var j = 0; j < count; j++) {
+              var f = sc.flakes[j];
+              var z = f[2];
+              var r = (0.6 + z * z * 2.7) * (sc.cover ? 0.68 : 1);
+              f[1] = (f[1] + dt * (19 + z * 56) / h) % 1;
+              f[0] = (f[0] + 1 + dt * (10 * d + 9 * Math.sin(t + f[3])) / w) % 1;
+              ctx.globalAlpha = 0.35 + 0.6 * Math.abs(Math.sin(t * 0.65 + f[3]));
+              ctx.beginPath();
+              ctx.arc(f[0] * w, f[1] * h, r, 0, 7);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 1;
           }
-          ctx.globalAlpha = 1;
         }
 
         function loop(now) {
@@ -973,28 +944,14 @@
             t += dt;
             draw(dt);
           }
-          frame = window.requestAnimationFrame(loop);
+          window.requestAnimationFrame(loop);
         }
 
-        function sync() {
-          window.cancelAnimationFrame(frame);
-          toggle.innerHTML = stopped ? "&#9654;" : "&#10074;&#10074;";
-          toggle.setAttribute("aria-pressed", stopped ? "true" : "false");
-          toggle.setAttribute("aria-label", stopped ? playLabel : pauseLabel);
-          toggle.title = stopped ? playLabel : pauseLabel;
-          draw(0);
-          if (!stopped) {
-            last = performance.now();
-            frame = window.requestAnimationFrame(loop);
-          }
-        }
-
-        toggle.addEventListener("click", function () {
-          stopped = !stopped;
-          sync();
-        });
         window.addEventListener("resize", function () { draw(0); });
-        sync();
+        draw(0);
+        if (!reduceMotion) {
+          window.requestAnimationFrame(loop);
+        }
       })();
     })();
   </script>
