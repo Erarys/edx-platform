@@ -254,21 +254,109 @@ def _deduplicate_courses(courses):
     return unique_courses
 
 
+ANALYTICS_EXCLUDED_ORGS = ["Test_kaznu", "rty", "123", "Demo"]
+ANALYTICS_EXCLUDED_NAMES = ["AI Tools in Action: Boosting Productivity with Modern Workflows"]
+TREND_MONTHS = 12
+RECENT_DAYS = 30
+
+
+def _percent(part, whole):
+    return round(part * 100 / whole, 1) if whole else 0
+
+
+def _month_starts(now, count):
+    """First moments of the last `count` calendar months, oldest first."""
+    month = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    months = [month]
+    for _index in range(count - 1):
+        month = (month - timedelta(days=1)).replace(day=1)
+        months.append(month)
+    return list(reversed(months))
+
+
+def _monthly_counts(queryset, field, months, now):
+    rows = (
+        queryset.filter(**{f"{field}__gte": months[0], f"{field}__lte": now})
+        .order_by()
+        .annotate(month=TruncMonth(field, tzinfo=now.tzinfo))
+        .values("month")
+        .annotate(total=Count("id"))
+    )
+    counts = {(row["month"].year, row["month"].month): row["total"] for row in rows if row["month"]}
+    return [counts.get((month.year, month.month), 0) for month in months]
+
+
+def _course_activity(year_runs, now):
+    """
+    Learner metrics per run for the given runs, plus distinct learners per course group.
+
+    Certificates count only learners enrolled in the same run, like course_details.
+    """
+    run_ids = [run.id for run in year_runs]
+    if not run_ids:
+        return {}, {}, 0
+    enrollments = CourseEnrollment.objects.filter(course_id__in=run_ids).order_by()
+    per_run = {
+        str(row["course_id"]): {"learners": row["learners"], "recent": row["recent"]}
+        for row in enrollments.values("course_id").annotate(
+            learners=Count("user_id", distinct=True),
+            recent=Count(
+                "user_id",
+                filter=Q(created__gte=now - timedelta(days=RECENT_DAYS), created__lte=now),
+                distinct=True,
+            ),
+        )
+    }
+    matching_enrollment = CourseEnrollment.objects.filter(
+        course_id=OuterRef("course_id"), user_id=OuterRef("user_id"),
+    )
+    certificates = {
+        str(row["course_id"]): row["certificates"]
+        for row in GeneratedCertificate.objects.filter(
+            Exists(matching_enrollment),
+            course_id__in=run_ids,
+            status=CertificateStatuses.downloadable,
+        ).order_by().values("course_id").annotate(certificates=Count("user_id", distinct=True))
+    }
+    for run_id, count in certificates.items():
+        per_run.setdefault(run_id, {"learners": 0, "recent": 0})["certificates"] = count
+
+    # A learner can be in several runs of one course: count such groups distinctly,
+    # so the list matches the course details page for the same runs.
+    runs_by_group = {}
+    for run in year_runs:
+        runs_by_group.setdefault(_course_group_key(run), []).append(run.id)
+    distinct_by_group = {}
+    for group_key, group_run_ids in runs_by_group.items():
+        if len(group_run_ids) > 1:
+            group_enrollments = CourseEnrollment.objects.filter(course_id__in=group_run_ids).order_by()
+            distinct_by_group[group_key] = group_enrollments.aggregate(
+                learners=Count("user_id", distinct=True),
+                recent=Count(
+                    "user_id",
+                    filter=Q(created__gte=now - timedelta(days=RECENT_DAYS), created__lte=now),
+                    distinct=True,
+                ),
+            )
+            distinct_by_group[group_key]["certificates"] = GeneratedCertificate.objects.filter(
+                Exists(matching_enrollment),
+                course_id__in=group_run_ids,
+                status=CertificateStatuses.downloadable,
+            ).order_by().aggregate(total=Count("user_id", distinct=True))["total"]
+
+    unique_learners = enrollments.aggregate(total=Count("user_id", distinct=True))["total"]
+    return per_run, distinct_by_group, unique_learners
+
+
 @user_passes_test(lambda u: u.is_staff)
 def analyze(request):
-    course_org_filter = ["Test_kaznu", "rty", "123", "Demo"]
-    course_name_filter = ["AI Tools in Action: Boosting Productivity with Modern Workflows"]
-
     now = timezone.now()
-    today = now.date()
-    current_year = today.year
+    current_year = timezone.localtime(now).year
 
-    year_start = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
-    next_year_start = year_start.replace(year=current_year + 1)
     all_courses_qs = (
         CourseOverview.objects
-        .exclude(org__in=course_org_filter)
-        .exclude(display_name__in=course_name_filter)
+        .exclude(org__in=ANALYTICS_EXCLUDED_ORGS)
+        .exclude(display_name__in=ANALYTICS_EXCLUDED_NAMES)
     )
     # Count each normalized nonempty title once.
     unique_course_names = {
@@ -277,111 +365,146 @@ def analyze(request):
         if name and name.strip()
     }
 
-    # Keep one row per course while retaining its total number of launches.
-    current_year_runs = list(all_courses_qs.filter(
-        start__gte=year_start,
-        start__lt=next_year_start,
-    ))
-    current_year_courses = _deduplicate_courses(sorted(
-        current_year_runs,
-        key=lambda course: course.start,
-        reverse=True,
-    ))
     max_year = current_year + 1
-
-    courses_by_year_qs = (
-        all_courses_qs
-        .exclude(start__isnull=True)
-        .filter(start__year__lte=max_year)
-        .annotate(year=ExtractYear("start"))
-        .values("year")
-        .annotate(total=Count("id"))
-        .order_by("year")
-    )
     courses_by_year = [
         {"year": row["year"], "total": row["total"]}
-        for row in courses_by_year_qs
+        for row in (
+            all_courses_qs
+            .exclude(start__isnull=True)
+            .filter(start__year__lte=max_year)
+            .annotate(year=ExtractYear("start"))
+            .values("year")
+            .annotate(total=Count("id"))
+            .order_by("year")
+        )
     ]
+    available_years = sorted({row["year"] for row in courses_by_year} | {current_year}, reverse=True)
 
-    #
-    faculty_counter = Counter(
-        course.faculty for course in current_year_courses
-        if course.faculty
+    try:
+        selected_year = int(request.GET.get("year", current_year))
+    except (TypeError, ValueError):
+        selected_year = current_year
+    if selected_year not in available_years:
+        selected_year = current_year
+
+    local_now = timezone.localtime(now)
+    year_start = local_now.replace(
+        year=selected_year, month=1, day=1, hour=0, minute=0, second=0, microsecond=0,
     )
+    next_year_start = year_start.replace(year=selected_year + 1)
 
-    directions_counter = Counter(
-        course.directions for course in current_year_courses
-        if course.directions
+    # Keep one row per course; its metrics cover all of its runs started that year.
+    year_runs = sorted(
+        all_courses_qs.filter(start__gte=year_start, start__lt=next_year_start),
+        key=lambda course: course.start,
+        reverse=True,
     )
+    year_courses = _deduplicate_courses(year_runs)
+    runs_in_year_by_group = {}
+    for run in year_runs:
+        runs_in_year_by_group.setdefault(_course_group_key(run), []).append(run)
 
-    language_counter = Counter(
-        course.language for course in current_year_courses
-        if course.language
-    )
-
-    courses_by_faculty = [
-        {"faculty": faculty, "total": total}
-        for faculty, total in faculty_counter.most_common(12)
-    ]
-
-    courses_by_directions = [
-        {"directions": directions, "total": total}
-        for directions, total in directions_counter.most_common(12)
-    ]
-
-    courses_by_lang = [
-        {"language": language, "total": total}
-        for language, total in language_counter.most_common()
-    ]
-
-    top_courses = current_year_courses
+    faculty_counter = Counter(course.faculty for course in year_courses if course.faculty)
+    directions_counter = Counter(course.directions for course in year_courses if course.directions)
+    language_counter = Counter(course.language for course in year_courses if course.language)
+    courses_by_faculty = faculty_counter.most_common(12)
+    courses_by_directions = directions_counter.most_common(12)
 
     # Do not combine courses that share an ID but differ by name or learning metadata.
-    course_run_counts = Counter(
-        _course_group_key(course)
-        for course in all_courses_qs
-    )
+    course_run_counts = Counter(_course_group_key(course) for course in all_courses_qs)
 
-    courses_json = [
-        {
+    per_run, distinct_by_group, unique_learners = _course_activity(year_runs, now)
+
+    courses_json = []
+    total_enrollments = total_certificates = total_recent = 0
+    for course in year_courses:
+        group_key = _course_group_key(course)
+        group_runs = runs_in_year_by_group.get(group_key, [course])
+        if group_key in distinct_by_group:
+            metrics = distinct_by_group[group_key]
+        else:
+            metrics = per_run.get(str(course.id), {})
+        learners = metrics.get("learners", 0) or 0
+        certificates = metrics.get("certificates", 0) or 0
+        recent = metrics.get("recent", 0) or 0
+        total_enrollments += learners
+        total_certificates += certificates
+        total_recent += recent
+
+        details_url = reverse("course_details", kwargs={"course_id": str(course.id)})
+        if len(group_runs) > 1:
+            details_url += "?" + urllib.parse.urlencode(
+                [("selection", "1")] + [("run", str(run.id)) for run in group_runs]
+            )
+        courses_json.append({
             "id": str(course.id),
             "display_name": course.display_name or str(course.id),
             "faculty": translate_faculty(course.faculty),
             "directions": translate_direction(course.directions),
             "language": course.language or "",
             "start": course.start.strftime("%d.%m.%Y") if course.start else "",
-            "run_count": course_run_counts.get(_course_group_key(course), 1),
-            "url": reverse("course_details", kwargs={"course_id": str(course.id)}),
-        }
-        for course in top_courses
-    ]
+            "start_sort": course.start.isoformat() if course.start else "",
+            "run_count": course_run_counts.get(group_key, 1),
+            "year_runs": len(group_runs),
+            "learners": learners,
+            "recent": recent,
+            "certificates": certificates,
+            "completion": _percent(certificates, learners),
+            "url": details_url,
+        })
+
+    missing_counts = {
+        "faculty": sum(1 for course in year_courses if not course.faculty),
+        "directions": sum(1 for course in year_courses if not course.directions),
+        "language": sum(1 for course in year_courses if not course.language),
+    }
+
+    # Platform-wide enrollments and certificates for the last 12 months.
+    months = _month_starts(local_now, TREND_MONTHS)
+    platform_course_ids = list(all_courses_qs.values_list("id", flat=True))
+    trend_enrollments = _monthly_counts(
+        CourseEnrollment.objects.filter(course_id__in=platform_course_ids), "created", months, local_now,
+    )
+    trend_certificates = _monthly_counts(
+        GeneratedCertificate.objects.filter(
+            course_id__in=platform_course_ids, status=CertificateStatuses.downloadable,
+        ),
+        "created_date", months, local_now,
+    )
+
     context = {
         "courses_count": len(unique_course_names),
-        "current_year": current_year,
-        "current_year_courses_count": len(current_year_courses),
+        "current_year": selected_year,
+        "is_current_year": selected_year == current_year,
+        "available_years": available_years,
+        "current_year_courses_count": len(year_courses),
         "faculty_count": len(faculty_counter),
         "directions_count": len(directions_counter),
-        "generated_at": timezone.localtime().strftime("%d.%m.%Y %H:%M"),
+        "generated_at": local_now.strftime("%d.%m.%Y %H:%M"),
+
+        "unique_learners": unique_learners,
+        "total_enrollments": total_enrollments,
+        "total_recent": total_recent,
+        "total_certificates": total_certificates,
+        "completion_rate": _percent(total_certificates, total_enrollments),
+        "recent_days": RECENT_DAYS,
+        "courses_without_learners": sum(1 for row in courses_json if not row["learners"]),
+        "missing_counts": missing_counts,
 
         "language_summary": [
-            {"label": row["language"], "total": row["total"]}
-            for row in courses_by_lang
+            {"label": language, "total": total} for language, total in language_counter.most_common()
         ],
-
-        "faculty_labels": json.dumps(
-            [translate_faculty(row["faculty"]) for row in courses_by_faculty],
-            ensure_ascii=False
-        ),
-        "faculty_data": json.dumps([row["total"] for row in courses_by_faculty]),
-
+        "faculty_labels": json.dumps([translate_faculty(name) for name, _total in courses_by_faculty], ensure_ascii=False),
+        "faculty_data": json.dumps([total for _name, total in courses_by_faculty]),
         "directions_labels": json.dumps(
-            [translate_direction(row["directions"]) for row in courses_by_directions],
-            ensure_ascii=False
+            [translate_direction(name) for name, _total in courses_by_directions], ensure_ascii=False,
         ),
-        "directions_data": json.dumps([row["total"] for row in courses_by_directions]),
-
+        "directions_data": json.dumps([total for _name, total in courses_by_directions]),
         "year_labels": json.dumps([row["year"] for row in courses_by_year]),
         "year_data": json.dumps([row["total"] for row in courses_by_year]),
+        "trend_labels": json.dumps([month.strftime("%m.%Y") for month in months]),
+        "trend_enrollments": json.dumps(trend_enrollments),
+        "trend_certificates": json.dumps(trend_certificates),
 
         "courses_json": json.dumps(courses_json, ensure_ascii=False),
         "report_download_url": reverse("analytics_report_download"),

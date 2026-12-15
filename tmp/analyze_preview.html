@@ -1,0 +1,1180 @@
+<!doctype html><html><head><meta charset='utf-8'></head><body>
+
+
+
+Analyze
+
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+    .analytics-page .course-search { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .analytics-page .course-search input { box-sizing: border-box; width: 100%; max-width: 480px; min-width: 0; padding: 12px 16px; background: #fff; color: #172033; border: 1px solid #d7e0ea; border-radius: 6px; box-shadow: none; }
+    .analytics-page .course-search input:focus { outline: 2px solid #2f6f95; outline-offset: 2px; }
+    :root {
+        --analytics-bg: #f6f8fb;
+        --analytics-surface: #ffffff;
+        --analytics-surface-soft: #f9fafc;
+
+        --analytics-border: #d7e0ea;
+        --analytics-border-soft: #e7edf4;
+
+        --analytics-text: #172033;
+        --analytics-muted: #667085;
+
+        /* Мягкий синий: не слишком яркий, но все еще аккуратный */
+        --analytics-accent: #2f6f95;
+        --analytics-accent-strong: #244b66;
+        --analytics-accent-dark: #18384f;
+        --analytics-accent-soft: #edf5fa;
+        --analytics-accent-soft-2: #f5f9fc;
+
+        --analytics-good: #3b8067;
+
+        --analytics-radius-sm: 6px;
+        --analytics-radius-md: 10px;
+        --analytics-radius-lg: 12px;
+
+        --analytics-shadow: 0 14px 40px rgba(16, 24, 40, 0.08);
+        --analytics-shadow-soft: 0 2px 8px rgba(16, 24, 40, 0.05);
+    }
+
+    .analytics-page {
+        background: var(--analytics-bg);
+        color: var(--analytics-text);
+        margin: -20px -15px 0;
+        min-height: 100vh;
+        padding: 32px 20px 48px;
+    }
+
+    .analytics-shell {
+        max-width: 1240px;
+        margin: 0 auto;
+    }
+
+    .analytics-header {
+        display: flex;
+        justify-content: space-between;
+        gap: 24px;
+        align-items: flex-end;
+        margin-bottom: 24px;
+    }
+
+    .analytics-kicker {
+        color: var(--analytics-accent);
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        margin-bottom: 8px;
+        text-transform: uppercase;
+    }
+
+    .analytics-title {
+        color: var(--analytics-text);
+        font-size: 34px;
+        font-weight: 700;
+        line-height: 1.15;
+        margin: 0;
+    }
+
+    .analytics-subtitle {
+        color: var(--analytics-muted);
+        font-size: 15px;
+        margin: 10px 0 0;
+        max-width: 740px;
+    }
+
+    .analytics-date {
+        color: var(--analytics-muted);
+        font-size: 13px;
+        white-space: nowrap;
+    }
+
+    .report-download {
+        align-items: center;
+        background: var(--analytics-surface);
+        border: 1px solid var(--analytics-border-soft);
+        border-radius: var(--analytics-radius-md);
+        box-shadow: var(--analytics-shadow-soft);
+        display: grid;
+        gap: 16px;
+        grid-template-columns: minmax(0, 1fr) minmax(210px, 280px) auto;
+        margin-bottom: 18px;
+        padding: 18px;
+    }
+
+    .report-download__title {
+        color: var(--analytics-text);
+        font-size: 16px;
+        font-weight: 700;
+        margin: 0 0 5px;
+    }
+
+    .report-download__note {
+        color: var(--analytics-muted);
+        font-size: 13px;
+        margin: 0;
+    }
+
+    .report-download__field label {
+        color: var(--analytics-muted);
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        margin-bottom: 6px;
+    }
+
+    .report-download__field select {
+        background: #fff;
+        border: 1px solid var(--analytics-border);
+        border-radius: var(--analytics-radius-sm);
+        box-sizing: border-box;
+        color: var(--analytics-text);
+        font: inherit;
+        min-height: 42px;
+        padding: 8px 36px 8px 12px;
+        width: 100%;
+    }
+
+    .report-download__field select:focus,
+    .report-download__button:focus {
+        outline: 2px solid var(--analytics-accent);
+        outline-offset: 2px;
+    }
+
+    .report-download__button {
+        background: var(--analytics-accent-dark);
+        border: 1px solid var(--analytics-accent-dark);
+        border-radius: var(--analytics-radius-sm);
+        color: #fff;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font: inherit;
+        font-weight: 700;
+        min-height: 42px;
+        padding: 9px 18px;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+        white-space: nowrap;
+    }
+
+    .report-download__icon {
+        flex: none;
+    }
+
+    .report-download__hint {
+        color: var(--analytics-muted);
+        font-size: 12px;
+        line-height: 1.35;
+        margin: 6px 0 0;
+    }
+
+    .report-download__button:hover {
+        background: var(--analytics-accent-strong);
+        border-color: var(--analytics-accent-strong);
+    }
+
+    .analytics-summary {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 18px;
+    }
+
+    .summary-card {
+        background: var(--analytics-surface);
+        border: 1px solid var(--analytics-border-soft);
+        border-radius: var(--analytics-radius-md);
+        box-shadow: var(--analytics-shadow-soft);
+        padding: 18px;
+    }
+
+    .summary-label {
+        color: var(--analytics-muted);
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 9px;
+    }
+
+    .summary-value {
+        color: var(--analytics-text);
+        font-size: 30px;
+        font-weight: 700;
+        line-height: 1;
+    }
+
+    .summary-note {
+        color: var(--analytics-muted);
+        font-size: 13px;
+        margin-top: 10px;
+    }
+
+    .language-strip {
+        background: var(--analytics-surface);
+        border: 1px solid var(--analytics-border-soft);
+        border-radius: var(--analytics-radius-md);
+        box-shadow: var(--analytics-shadow-soft);
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-bottom: 24px;
+        padding: 14px 16px;
+    }
+
+    .language-strip__title {
+        color: var(--analytics-muted);
+        font-size: 13px;
+        font-weight: 700;
+        margin-right: 6px;
+    }
+
+    .language-chip,
+    .filter-chip {
+        align-items: center;
+        background: var(--analytics-accent-soft-2);
+        border: 1px solid #d4e4ee;
+        border-radius: 999px;
+        color: var(--analytics-text);
+        display: inline-flex;
+        font-size: 13px;
+        font-weight: 600;
+        gap: 8px;
+        min-height: 30px;
+        padding: 5px 12px;
+    }
+
+    .language-chip strong,
+    .filter-chip strong {
+        color: var(--analytics-accent-strong);
+    }
+
+    .analytics-section {
+        margin-top: 24px;
+    }
+
+    .section-heading {
+        align-items: end;
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        margin-bottom: 12px;
+    }
+
+    .section-heading h2 {
+        color: var(--analytics-text);
+        font-size: 21px;
+        font-weight: 700;
+        margin: 0;
+    }
+
+    .section-heading p {
+        color: var(--analytics-muted);
+        font-size: 13px;
+        margin: 5px 0 0;
+    }
+
+    .panel {
+        background: var(--analytics-surface);
+        border: 1px solid var(--analytics-border-soft);
+        border-radius: var(--analytics-radius-lg);
+        box-shadow: var(--analytics-shadow);
+        padding: 20px;
+    }
+
+    .chart-panel {
+        min-height: 360px;
+    }
+
+    .chart-wrap {
+        height: 380px;
+        position: relative;
+    }
+
+    .split-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+    }
+
+    .active-filter-bar {
+        align-items: center;
+        background: var(--analytics-accent-soft);
+        border: 1px solid #cbdde9;
+        border-radius: var(--analytics-radius-md);
+        display: none;
+        gap: 12px;
+        justify-content: space-between;
+        margin-bottom: 14px;
+        padding: 12px 14px;
+    }
+
+    .active-filter-bar.is-visible {
+        display: flex;
+    }
+
+    .active-filter-label {
+        color: var(--analytics-accent-strong);
+        font-size: 14px;
+        font-weight: 700;
+    }
+
+    .clear-filter-button {
+        background: var(--analytics-surface);
+        border: 1px solid #c3d6e3;
+        border-radius: 999px;
+        color: var(--analytics-accent-strong);
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 700;
+        min-height: 34px;
+        padding: 6px 14px;
+        transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .clear-filter-button:hover,
+    .clear-filter-button:focus {
+        background: var(--analytics-accent-dark);
+        border-color: var(--analytics-accent-dark);
+        color: #ffffff;
+        box-shadow: 0 6px 14px rgba(24, 56, 79, 0.18);
+        outline: none;
+    }
+
+    .courses-toolbar {
+        align-items: center;
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 12px;
+    }
+
+    .courses-count {
+        color: var(--analytics-muted);
+        font-size: 13px;
+    }
+
+    .courses-table-wrap {
+        overflow-x: hidden;
+    }
+
+    .courses-table {
+        border-collapse: collapse;
+        width: 100%;
+        table-layout: fixed;
+    }
+
+    .courses-table th {
+        background: #f3f6fa;
+        border-bottom: 1px solid var(--analytics-border);
+        color: #384152;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        padding: 12px 12px;
+        text-align: left;
+        text-transform: uppercase;
+    }
+
+    .courses-table td {
+        border-bottom: 1px solid var(--analytics-border-soft);
+        color: var(--analytics-text);
+        font-size: 14px;
+        padding: 14px 12px;
+        vertical-align: top;
+    }
+
+    .courses-table td,
+    .courses-table th {
+        word-break: break-word;
+        overflow-wrap: anywhere;
+    }
+
+    .courses-table th:nth-child(1), .courses-table td:nth-child(1) { width: 25%; }
+    .courses-table th:nth-child(2), .courses-table td:nth-child(2) { width: 13%; }
+    .courses-table th:nth-child(3), .courses-table td:nth-child(3) { width: 15%; }
+    .courses-table th:nth-child(4), .courses-table td:nth-child(4) { width: 7%; }
+    .courses-table th:nth-child(5), .courses-table td:nth-child(5) { width: 7%; }
+    .courses-table th:nth-child(6), .courses-table td:nth-child(6) { width: 9%; }
+    .courses-table th:nth-child(7), .courses-table td:nth-child(7) { width: 8%; }
+    .courses-table th:nth-child(8), .courses-table td:nth-child(8) { width: 8%; }
+    .courses-table th:nth-child(9), .courses-table td:nth-child(9) { width: 8%; }
+    .courses-table td.is-number { font-variant-numeric: tabular-nums; }
+
+    .sort-button {
+        background: none; border: 0; color: inherit; cursor: pointer; font: inherit;
+        letter-spacing: inherit; padding: 0; text-align: left; text-transform: inherit;
+    }
+    .sort-button:hover, .sort-button:focus { color: var(--analytics-accent); outline: none; text-decoration: underline; }
+    .sort-button[aria-sort="ascending"]::after { content: " ▲"; }
+    .sort-button[aria-sort="descending"]::after { content: " ▼"; }
+
+    .year-picker { align-items: flex-end; display: flex; flex-direction: column; gap: 8px; }
+    .year-picker label { color: var(--analytics-muted); font-size: 12px; font-weight: 700; }
+    .year-picker select {
+        background: #fff; border: 1px solid var(--analytics-border); border-radius: var(--analytics-radius-sm);
+        color: var(--analytics-text); font: inherit; font-weight: 700; min-height: 40px; padding: 6px 32px 6px 12px;
+    }
+    .year-picker select:focus { outline: 2px solid var(--analytics-accent); outline-offset: 2px; }
+
+    .summary-value.is-good { color: var(--analytics-good); }
+    .summary-note strong { color: var(--analytics-text); }
+
+    button.language-chip { cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; }
+    button.language-chip:hover, button.language-chip:focus,
+    button.language-chip.is-active {
+        background: var(--analytics-accent-dark); border-color: var(--analytics-accent-dark); color: #fff; outline: none;
+    }
+    button.language-chip:hover strong, button.language-chip:focus strong,
+    button.language-chip.is-active strong { color: #fff; }
+    .language-chip.is-warning { background: #fdf6ec; border-color: #ecd9b8; }
+    .language-chip.is-warning strong { color: #8a5a17; }
+    .language-strip + .language-strip { margin-top: -14px; }
+
+    .completion-cell { display: flex; flex-direction: column; gap: 5px; }
+    .completion-bar { background: #edf1f6; border-radius: 999px; height: 5px; overflow: hidden; }
+    .completion-bar span { background: var(--analytics-good); display: block; height: 100%; }
+    .course-meta.is-recent { color: var(--analytics-good); font-weight: 600; }
+
+    .toolbar-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .secondary-button {
+        background: var(--analytics-surface); border: 1px solid #c3d6e3; border-radius: var(--analytics-radius-sm);
+        color: var(--analytics-accent-strong); cursor: pointer; font: inherit; font-size: 13px; font-weight: 700;
+        min-height: 36px; padding: 7px 14px;
+    }
+    .secondary-button:hover, .secondary-button:focus {
+        background: var(--analytics-accent-dark); border-color: var(--analytics-accent-dark); color: #fff; outline: none;
+    }
+    .show-more { display: flex; justify-content: center; padding-top: 16px; }
+    .show-more[hidden] { display: none; }
+    .chart-legend { color: var(--analytics-muted); display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; margin-bottom: 10px; }
+    .chart-legend span::before { border-radius: 2px; content: ""; display: inline-block; height: 10px; margin-right: 6px; width: 10px; }
+    .chart-legend .legend-enrollments::before { background: #2f6f95; }
+    .chart-legend .legend-certificates::before { background: #3b8067; }
+
+    .courses-table tr:last-child td {
+        border-bottom: 0;
+    }
+
+    .courses-table tbody tr {
+        transition: background-color 0.16s ease;
+    }
+
+    .courses-table tbody tr:hover {
+        background: #f8fbfd;
+    }
+
+    .course-title {
+        color: var(--analytics-accent-strong);
+        font-weight: 700;
+        text-decoration: none;
+    }
+
+    .course-title:hover {
+        color: var(--analytics-accent);
+        text-decoration: underline;
+    }
+
+    .course-meta {
+        color: var(--analytics-muted);
+        font-size: 12px;
+        margin-top: 5px;
+    }
+
+    .filter-button {
+        background: var(--analytics-accent-soft-2);
+        border: 1px solid #d4e4ee;
+        border-radius: 999px;
+        color: var(--analytics-accent-strong);
+        cursor: pointer;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        padding: 5px 11px;
+        text-align: left;
+        transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .filter-button:hover,
+    .filter-button:focus {
+        background: var(--analytics-accent-dark);
+        border-color: var(--analytics-accent-dark);
+        color: #ffffff;
+        box-shadow: 0 6px 14px rgba(24, 56, 79, 0.16);
+        outline: none;
+        text-decoration: none;
+    }
+
+    .course-link {
+        color: var(--analytics-accent-strong);
+        font-weight: 700;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .course-link:hover {
+        color: var(--analytics-accent);
+        text-decoration: underline;
+    }
+
+    .empty-state {
+        color: var(--analytics-muted);
+        display: none;
+        font-size: 14px;
+        padding: 24px 0 6px;
+        text-align: center;
+    }
+
+    .empty-state.is-visible {
+        display: block;
+    }
+
+    @media (max-width: 980px) {
+        .analytics-header,
+        .section-heading,
+        .courses-toolbar {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        .analytics-summary {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .split-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .analytics-date {
+            white-space: normal;
+        }
+
+        .report-download {
+            align-items: stretch;
+            grid-template-columns: 1fr;
+        }
+
+        .report-download__button {
+            width: 100%;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .analytics-page {
+            margin: -15px -15px 0;
+            padding: 24px 14px 36px;
+        }
+
+        .analytics-title {
+            font-size: 26px;
+        }
+
+        .analytics-summary {
+            grid-template-columns: 1fr;
+        }
+
+        .summary-value {
+            font-size: 26px;
+        }
+
+        .panel {
+            padding: 16px;
+        }
+    }
+</style>
+
+
+
+<div class="analytics-page">
+    <div class="analytics-shell">
+        <header class="analytics-header">
+            <div>
+                <div class="analytics-kicker">Course analytics</div>
+                <h1 class="analytics-title">Course analysis</h1>
+                <p class="analytics-subtitle">
+                    Summary of published courses without test organizations. Courses that started in the selected year are shown below; schedules of faculties and directions filter the list.
+                </p>
+            </div>
+            <form class="year-picker" method="get">
+                <label for="analyticsYear">Year of course start</label>
+                <select id="analyticsYear" name="year" onchange="this.form.submit()">
+                    <option value="2026" selected>2026</option>
+                    <option value="2025" >2025</option>
+                    <option value="2024" >2024</option>
+                </select>
+                <noscript><button class="secondary-button" type="submit">Show</button></noscript>
+                <div class="analytics-date">Updated: 15.12.2026 11:30</div>
+            </form>
+        </header>
+
+        <form class="report-download" action="/analyze/download/" method="get">
+            <div>
+                <h2 class="report-download__title">Download Excel report</h2>
+                <p class="report-download__note">
+                    Sheet 1: course table with totals. Sheet 2: top 10 courses and a chart of registrations and completions.
+                </p>
+            </div>
+            <div class="report-download__field">
+                <label for="reportPeriod">Report period</label>
+                <select id="reportPeriod" name="period" aria-describedby="reportPeriodHint">
+                    <option value="week">Текущая неделя · 14.12 – 15.12.2026</option>
+                </select>
+                <p class="report-download__hint" id="reportPeriodHint">
+                    The week starts on Monday, the month on its 1st day; data is counted up to today.
+                </p>
+            </div>
+            <button class="report-download__button" type="submit">
+                <svg class="report-download__icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18">
+                    <path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.59l3.3-3.3a1 1 0 1 1 1.4 1.42l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.42l3.3 3.3V4a1 1 0 0 1 1-1zM5 19a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1z"/>
+                </svg>
+                <span>Download Excel</span>
+            </button>
+        </form>
+
+        <section class="analytics-summary" aria-label="Short summary">
+            <div class="summary-card">
+                <div class="summary-label">Total courses</div>
+                <div class="summary-value">10</div>
+                <div class="summary-note">Without test courses</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-label">Current issues 2026</div>
+                <div class="summary-value">2</div>
+                <div class="summary-note">Used in the list below</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-label">Faculties</div>
+                <div class="summary-value">1</div>
+                <div class="summary-note">With filled faculty field</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-label">Directions</div>
+                <div class="summary-value">1</div>
+                <div class="summary-note">With filled directions field</div>
+            </div>
+        </section>
+
+        <section class="analytics-summary" aria-label="Learners and results">
+            <div class="summary-card">
+                <div class="summary-label">Learners 2026</div>
+                <div class="summary-value">120</div>
+                <div class="summary-note">Unique learners in courses of this year</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-label">New enrollments</div>
+                <div class="summary-value">7</div>
+                <div class="summary-note">In the last 30 days</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-label">Certificates</div>
+                <div class="summary-value">40</div>
+                <div class="summary-note">Of 130 enrollments</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-label">Completion rate</div>
+                <div class="summary-value is-good">30.8%</div>
+                <div class="summary-note">Courses without learners: <strong>1</strong></div>
+            </div>
+        </section>
+
+        <section class="language-strip" aria-label="Course languages">
+            <span class="language-strip__title">Languages:</span>
+            <button class="language-chip" type="button" data-filter-type="language" data-filter-value="Русский">Русский: <strong>2</strong></button>
+            <button class="language-chip" type="button" data-filter-type="language" data-filter-value="Қазақ">Қазақ: <strong>1</strong></button>
+        </section>
+
+        <section class="language-strip" aria-label="Incomplete course data">
+            <span class="language-strip__title">Incomplete data:</span>
+            <button class="language-chip is-warning" type="button" data-filter-type="missing" data-filter-value="faculty">No faculty: <strong>1</strong></button>
+            <button class="language-chip is-warning" type="button" data-filter-type="missing" data-filter-value="language">No language: <strong>2</strong></button>
+        </section>
+
+        <section class="analytics-section">
+            <div class="section-heading">
+                <div>
+                    <h2>Enrollments and certificates by month</h2>
+                    <p>All courses of the platform for the last 12 months, regardless of the selected year.</p>
+                </div>
+            </div>
+            <div class="panel chart-panel">
+                <div class="chart-legend">
+                    <span class="legend-enrollments">Enrollments</span>
+                    <span class="legend-certificates">Certificates</span>
+                </div>
+                <div class="chart-wrap">
+                    <canvas id="byMonth"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section class="analytics-section">
+            <div class="section-heading">
+                <div>
+                    <h2>Courses by year</h2>
+                    <p>Course count dynamics by start date.</p>
+                </div>
+            </div>
+            <div class="panel chart-panel">
+                <div class="chart-wrap">
+                    <canvas id="byYear"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section class="analytics-section">
+            <div class="section-heading">
+                <div>
+                    <h2>Course Structure</h2>
+                    <p>Click a faculty or direction bar to filter the current courses below.</p>
+                </div>
+            </div>
+            <div class="split-grid">
+                <div class="panel chart-panel">
+                    <div class="section-heading">
+                        <div>
+                            <h2>Courses by faculty</h2>
+                            <p>Top faculties by number of courses.</p>
+                        </div>
+                    </div>
+                    <div class="chart-wrap">
+                        <canvas id="byFaculty"></canvas>
+                    </div>
+                </div>
+
+                <div class="panel chart-panel">
+                    <div class="section-heading">
+                        <div>
+                            <h2>Courses by directions</h2>
+                            <p>Top directions by number of courses.</p>
+                        </div>
+                    </div>
+                    <div class="chart-wrap">
+                        <canvas id="byDirections"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="analytics-section" id="coursesSection">
+            <div class="section-heading">
+                <div>
+                    <h2>All courses</h2>
+                    <p>Courses with a start date in 2026. Learners and certificates cover all runs of the course in that year.</p>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="active-filter-bar" id="activeFilterBar">
+                    <div class="active-filter-label" id="activeFilterLabel"></div>
+                    <button class="clear-filter-button" type="button"
+                            id="clearFilterButton">Clear filter</button>
+                </div>
+
+                <div class="courses-toolbar">
+                    <div class="courses-count" id="coursesCount" role="status" aria-live="polite"></div>
+                    <div class="toolbar-actions">
+                        <button class="secondary-button" type="button" id="exportCsvButton">Download list (CSV)</button>
+                    </div>
+                </div>
+                <div class="course-search">
+                    <label for="courseSearch">Search by course name</label>
+                    <input type="search" id="courseSearch" placeholder="Search by course name..." />
+                </div>
+
+                <div class="courses-table-wrap">
+                    <table class="courses-table">
+                        <thead>
+                        <tr>
+                            <th><button class="sort-button" type="button" data-sort="display_name">Course</button></th>
+                            <th><button class="sort-button" type="button" data-sort="faculty">Faculty</button></th>
+                            <th><button class="sort-button" type="button" data-sort="directions">Direction</button></th>
+                            <th><button class="sort-button" type="button" data-sort="language">Language</button></th>
+                            <th><button class="sort-button" type="button" data-sort="run_count">Launches</button></th>
+                            <th><button class="sort-button" type="button" data-sort="start_sort">Start</button></th>
+                            <th><button class="sort-button" type="button" data-sort="learners">Learners</button></th>
+                            <th><button class="sort-button" type="button" data-sort="certificates">Certificates</button></th>
+                            <th><button class="sort-button" type="button" data-sort="completion">Completion</button></th>
+                        </tr>
+                        </thead>
+                        <tbody id="coursesTableBody"></tbody>
+                    </table>
+                </div>
+                <div class="show-more" id="showMore" hidden>
+                    <button class="secondary-button" type="button" id="showMoreButton">Show more</button>
+                </div>
+                <div class="empty-state" id="emptyState">There are no courses for the selected filter in 2026.</div>
+            </div>
+        </section>
+    </div>
+</div>
+
+
+
+<script>
+    (function () {
+        var yearLabels = [2024,2025,2026];
+        var yearData = [5,3,2];
+        var facultyLabels = ["Факультет А"];
+        var facultyData = [2];
+        var directionsLabels = ["Направление Б"];
+        var directionsData = [2];
+        var trendLabels = ["01.2026", "02.2026", "03.2026", "04.2026", "05.2026", "06.2026", "07.2026", "08.2026", "09.2026", "10.2026", "11.2026", "12.2026"];
+        var trendEnrollments = [5,8,12,30,22,10,4,6,40,55,33,20];
+        var trendCertificates = [1,2,3,8,10,4,1,0,5,12,9,6];
+        var courses = [{"id": "course-v1:KazNU+PY+2026", "display_name": "Основы Python <b>", "faculty": "", "directions": "Направление Б", "language": "Русский", "start": "01.02.2026", "start_sort": "2026-02-01", "run_count": 2, "year_runs": 2, "learners": 120, "recent": 5, "certificates": 36, "completion": 30.0, "url": "#"}, {"id": "course-v1:KazNU+HIS+2026", "display_name": "История Казахстана", "faculty": "Факультет А", "directions": "Направление Б", "language": "", "start": "01.09.2026", "start_sort": "2026-09-01", "run_count": 1, "year_runs": 1, "learners": 0, "recent": 0, "certificates": 0, "completion": 0, "url": "#"}];
+        var selectedYear = "2026";
+
+        var translations = {
+            courses: "Courses",
+            notSpecified: "Not specified",
+            shown: "Shown",
+            of: "of",
+            faculty: "Faculty",
+            direction: "Direction",
+            language: "Language",
+            year: "Year",
+            missing: "Incomplete data",
+            missingFaculty: "No faculty",
+            missingDirections: "No direction",
+            missingLanguage: "No language",
+            enrollments: "Enrollments",
+            certificates: "Certificates",
+            learners: "Learners",
+            completion: "Completion",
+            launches: "Launches",
+            start: "Start",
+            course: "Course",
+            courseId: "Course ID",
+            newRecently: "new in 30 days",
+            runsThisYear: "runs this year"
+        };
+
+        var palette = ["#2f6f95", "#3b8067", "#9a7742", "#6f5f96", "#9a5b5b", "#4b7f8f", "#6f7f54", "#6b7280", "#8a6680", "#5f7896"];
+
+        if (window.Chart) {
+            Chart.defaults.font.family = "'Inter', 'Segoe UI', Arial, sans-serif";
+            Chart.defaults.color = "#5f6f82";
+            Chart.defaults.plugins.legend.display = false;
+        }
+
+        var tooltipStyle = {
+            backgroundColor: "#18384f",
+            borderColor: "#2f6f95",
+            borderWidth: 1,
+            cornerRadius: 8,
+            padding: 11,
+            titleFont: {weight: "700"}
+        };
+
+        function barChart(canvasId, labels, values, horizontal, highlightLabel) {
+            if (!window.Chart) { return null; }
+            return new Chart(document.getElementById(canvasId), {
+                type: "bar",
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: translations.courses,
+                        data: values,
+                        backgroundColor: labels.map(function (label, index) {
+                            if (highlightLabel !== undefined) {
+                                return String(label) === String(highlightLabel) ? "#18384f" : "#9fbfd3";
+                            }
+                            return palette[index % palette.length];
+                        }),
+                        borderRadius: 4,
+                        maxBarThickness: horizontal ? 28 : 42
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: horizontal ? "y" : "x",
+                    layout: {padding: {left: horizontal ? 8 : 0, right: 18, top: 4, bottom: 4}},
+                    onHover: function (event, elements) {
+                        event.native.target.style.cursor = elements.length ? "pointer" : "default";
+                    },
+                    plugins: {
+                        tooltip: Object.assign({}, tooltipStyle, {
+                            callbacks: {
+                                label: function (context) {
+                                    return translations.courses + ": " + context.parsed[horizontal ? "x" : "y"];
+                                }
+                            }
+                        })
+                    },
+                    scales: {
+                        x: {beginAtZero: true, grid: {color: "#edf1f6"}, ticks: {precision: 0}},
+                        y: {
+                            beginAtZero: true,
+                            grid: {color: horizontal ? "transparent" : "#edf1f6"},
+                            ticks: {precision: 0, autoSkip: false, font: {size: horizontal ? 11 : 12}}
+                        }
+                    }
+                }
+            });
+        }
+
+        var byYear = barChart("byYear", yearLabels, yearData, false, selectedYear);
+        var byFaculty = barChart("byFaculty", facultyLabels, facultyData, true);
+        var byDirections = barChart("byDirections", directionsLabels, directionsData, true);
+
+        if (window.Chart) {
+            new Chart(document.getElementById("byMonth"), {
+                type: "bar",
+                data: {
+                    labels: trendLabels,
+                    datasets: [
+                        {label: translations.enrollments, data: trendEnrollments, backgroundColor: "#2f6f95", borderRadius: 4, maxBarThickness: 30},
+                        {label: translations.certificates, data: trendCertificates, backgroundColor: "#3b8067", borderRadius: 4, maxBarThickness: 30}
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {mode: "index", intersect: false},
+                    plugins: {tooltip: tooltipStyle},
+                    scales: {
+                        x: {grid: {color: "transparent"}},
+                        y: {beginAtZero: true, grid: {color: "#edf1f6"}, ticks: {precision: 0}}
+                    }
+                }
+            });
+        }
+
+        // Clicking a year bar opens that year's courses.
+        document.getElementById("byYear").onclick = function (event) {
+            if (!byYear) { return; }
+            var point = byYear.getElementsAtEventForMode(event, "nearest", {intersect: true}, true)[0];
+            if (point && String(yearLabels[point.index]) !== String(selectedYear)) {
+                window.location.search = "?year=" + encodeURIComponent(yearLabels[point.index]);
+            }
+        };
+
+        var PAGE_SIZE = 50;
+        var visibleLimit = PAGE_SIZE;
+        var activeFilter = null;
+        var sortState = {key: "learners", dir: "desc"};
+        var tableBody = document.getElementById("coursesTableBody");
+        var coursesCount = document.getElementById("coursesCount");
+        var activeFilterBar = document.getElementById("activeFilterBar");
+        var activeFilterLabel = document.getElementById("activeFilterLabel");
+        var emptyState = document.getElementById("emptyState");
+        var clearFilterButton = document.getElementById("clearFilterButton");
+        var searchInput = document.getElementById("courseSearch");
+        var showMore = document.getElementById("showMore");
+        var sortButtons = document.querySelectorAll(".sort-button");
+        var numericKeys = {run_count: true, learners: true, certificates: true, completion: true};
+        var missingLabels = {
+            faculty: translations.missingFaculty,
+            directions: translations.missingDirections,
+            language: translations.missingLanguage
+        };
+
+        function escapeHtml(value) {
+            return String(value === undefined || value === null ? "" : value)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        function formatNumber(value) {
+            return Number(value || 0).toLocaleString("ru-RU");
+        }
+
+        function courseCell(course) {
+            var meta = escapeHtml(course.id);
+            if (course.year_runs > 1) {
+                meta += " · " + course.year_runs + " " + translations.runsThisYear;
+            }
+            return '<a class="course-title" href="' + escapeHtml(course.url) + '">' + escapeHtml(course.display_name) + '</a>' +
+                '<div class="course-meta">' + meta + '</div>';
+        }
+
+        function filterButton(type, value) {
+            if (!value) {
+                return '<span class="course-meta">' + translations.notSpecified + '</span>';
+            }
+            return '<button class="filter-button" type="button" data-filter-type="' + type + '" data-filter-value="' + escapeHtml(value) + '">' + escapeHtml(value) + '</button>';
+        }
+
+        function learnersCell(course) {
+            var html = formatNumber(course.learners);
+            if (course.recent) {
+                html += '<div class="course-meta is-recent">+' + formatNumber(course.recent) + ' ' + translations.newRecently + '</div>';
+            }
+            return html;
+        }
+
+        function completionCell(course) {
+            if (!course.learners) {
+                return '<span class="course-meta">—</span>';
+            }
+            var width = Math.max(0, Math.min(100, course.completion));
+            return '<div class="completion-cell"><span>' + escapeHtml(course.completion) + '%</span>' +
+                '<div class="completion-bar" aria-hidden="true"><span style="width:' + width + '%"></span></div></div>';
+        }
+
+        function matchesFilter(course) {
+            if (!activeFilter) { return true; }
+            if (activeFilter.type === "missing") { return !course[activeFilter.value]; }
+            return course[activeFilter.type] === activeFilter.value;
+        }
+
+        function compare(a, b) {
+            var key = sortState.key;
+            var result;
+            if (numericKeys[key]) {
+                result = (a[key] || 0) - (b[key] || 0);
+            } else {
+                var left = String(a[key] || "");
+                var right = String(b[key] || "");
+                // Empty values always go last.
+                if (!left || !right) { return left ? -1 : (right ? 1 : 0); }
+                result = left.localeCompare(right, "ru");
+            }
+            if (result === 0) { result = String(a.display_name).localeCompare(String(b.display_name), "ru"); return result; }
+            return sortState.dir === "asc" ? result : -result;
+        }
+
+        function filteredCourses() {
+            var query = searchInput.value.toLowerCase().trim();
+            return courses.filter(function (course) {
+                return matchesFilter(course) &&
+                    ((course.display_name || "").toLowerCase().indexOf(query) !== -1 ||
+                     (course.id || "").toLowerCase().indexOf(query) !== -1);
+            }).sort(compare);
+        }
+
+        function filterLabel() {
+            if (!activeFilter) { return ""; }
+            if (activeFilter.type === "missing") { return translations.missing + ": " + missingLabels[activeFilter.value]; }
+            var names = {faculty: translations.faculty, directions: translations.direction, language: translations.language};
+            return names[activeFilter.type] + ": " + activeFilter.value;
+        }
+
+        function renderCourses() {
+            var filtered = filteredCourses();
+            var visibleCourses = filtered.slice(0, visibleLimit);
+
+            tableBody.innerHTML = visibleCourses.map(function (course) {
+                return '<tr>' +
+                    '<td>' + courseCell(course) + '</td>' +
+                    '<td>' + filterButton("faculty", course.faculty) + '</td>' +
+                    '<td>' + filterButton("directions", course.directions) + '</td>' +
+                    '<td>' + filterButton("language", course.language) + '</td>' +
+                    '<td class="is-number">' + escapeHtml(course.run_count || 1) + '</td>' +
+                    '<td>' + escapeHtml(course.start || translations.notSpecified) + '</td>' +
+                    '<td class="is-number">' + learnersCell(course) + '</td>' +
+                    '<td class="is-number">' + formatNumber(course.certificates) + '</td>' +
+                    '<td class="is-number">' + completionCell(course) + '</td>' +
+                    '</tr>';
+            }).join("");
+
+            coursesCount.textContent = translations.shown + ": " + visibleCourses.length + " " + translations.of + " " + filtered.length;
+            emptyState.classList.toggle("is-visible", filtered.length === 0);
+            showMore.hidden = filtered.length <= visibleCourses.length;
+
+            activeFilterBar.classList.toggle("is-visible", !!activeFilter);
+            activeFilterLabel.textContent = filterLabel();
+
+            document.querySelectorAll(".language-strip [data-filter-type]").forEach(function (chip) {
+                var isActive = !!activeFilter &&
+                    chip.getAttribute("data-filter-type") === activeFilter.type &&
+                    chip.getAttribute("data-filter-value") === activeFilter.value;
+                chip.classList.toggle("is-active", isActive);
+                chip.setAttribute("aria-pressed", isActive ? "true" : "false");
+            });
+            sortButtons.forEach(function (button) {
+                var key = button.getAttribute("data-sort");
+                if (key === sortState.key) {
+                    button.setAttribute("aria-sort", sortState.dir === "asc" ? "ascending" : "descending");
+                } else {
+                    button.removeAttribute("aria-sort");
+                }
+            });
+        }
+
+        function setFilter(type, value) {
+            activeFilter = {type: type, value: value};
+            visibleLimit = PAGE_SIZE;
+            renderCourses();
+            document.getElementById("coursesSection").scrollIntoView({behavior: "smooth", block: "start"});
+        }
+
+        function chartFilter(chart, labels, type) {
+            return function (event) {
+                if (!chart) { return; }
+                var point = chart.getElementsAtEventForMode(event, "nearest", {intersect: true}, true)[0];
+                if (point) { setFilter(type, labels[point.index]); }
+            };
+        }
+        document.getElementById("byFaculty").onclick = chartFilter(byFaculty, facultyLabels, "faculty");
+        document.getElementById("byDirections").onclick = chartFilter(byDirections, directionsLabels, "directions");
+
+        document.addEventListener("click", function (event) {
+            var button = event.target.closest("[data-filter-type]");
+            if (button) {
+                setFilter(button.getAttribute("data-filter-type"), button.getAttribute("data-filter-value"));
+            }
+        });
+
+        sortButtons.forEach(function (button) {
+            button.addEventListener("click", function () {
+                var key = button.getAttribute("data-sort");
+                if (sortState.key === key) {
+                    sortState.dir = sortState.dir === "asc" ? "desc" : "asc";
+                } else {
+                    sortState = {key: key, dir: numericKeys[key] || key === "start_sort" ? "desc" : "asc"};
+                }
+                renderCourses();
+            });
+        });
+
+        clearFilterButton.addEventListener("click", function () {
+            activeFilter = null;
+            visibleLimit = PAGE_SIZE;
+            renderCourses();
+        });
+        searchInput.addEventListener("input", function () {
+            visibleLimit = PAGE_SIZE;
+            renderCourses();
+        });
+        document.getElementById("showMoreButton").addEventListener("click", function () {
+            visibleLimit += PAGE_SIZE;
+            renderCourses();
+        });
+
+        function csvValue(value) {
+            var text = String(value === undefined || value === null ? "" : value);
+            // Keep spreadsheet apps from treating cell text as a formula.
+            if (/^[=+\-@\t\r]/.test(text)) { text = "'" + text; }
+            return '"' + text.replace(/"/g, '""') + '"';
+        }
+
+        document.getElementById("exportCsvButton").addEventListener("click", function () {
+            var header = [translations.course, translations.courseId, translations.faculty, translations.direction,
+                translations.language, translations.launches, translations.start, translations.learners,
+                translations.newRecently, translations.certificates, translations.completion + ", %"];
+            var lines = [header.map(csvValue).join(";")];
+            filteredCourses().forEach(function (course) {
+                lines.push([course.display_name, course.id, course.faculty, course.directions, course.language,
+                    course.run_count, course.start, course.learners, course.recent, course.certificates,
+                    String(course.completion).replace(".", ",")].map(csvValue).join(";"));
+            });
+            var blob = new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"});
+            var link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = "courses_" + selectedYear + ".csv";
+            document.body.appendChild(link);
+            link.click();
+            setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 0);
+        });
+
+        renderCourses();
+    })();
+</script>
+
+</body></html>

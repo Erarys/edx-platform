@@ -391,40 +391,69 @@
         overflow-wrap: anywhere;
     }
 
-    .courses-table th:nth-child(1),
-    .courses-table td:nth-child(1) {
-        width: 29%;
-    }
+    .courses-table th:nth-child(1), .courses-table td:nth-child(1) { width: 25%; }
+    .courses-table th:nth-child(2), .courses-table td:nth-child(2) { width: 13%; }
+    .courses-table th:nth-child(3), .courses-table td:nth-child(3) { width: 15%; }
+    .courses-table th:nth-child(4), .courses-table td:nth-child(4) { width: 8%; }
+    .courses-table th:nth-child(5), .courses-table td:nth-child(5) { width: 6%; }
+    .courses-table th:nth-child(6), .courses-table td:nth-child(6) { width: 9%; }
+    .courses-table th:nth-child(7), .courses-table td:nth-child(7) { width: 8%; }
+    .courses-table th:nth-child(8), .courses-table td:nth-child(8) { width: 8%; }
+    .courses-table th:nth-child(9), .courses-table td:nth-child(9) { width: 8%; }
+    .courses-table td.is-number { font-variant-numeric: tabular-nums; }
+    .courses-table th { font-size: 11px; letter-spacing: 0.02em; }
+    .courses-table th, .courses-table .filter-button { word-break: normal; overflow-wrap: normal; hyphens: auto; }
 
-    .courses-table th:nth-child(2),
-    .courses-table td:nth-child(2) {
-        width: 15%;
+    .sort-button {
+        background: none; border: 0; color: inherit; cursor: pointer; font: inherit;
+        letter-spacing: inherit; padding: 0; text-align: left; text-transform: inherit;
     }
+    .sort-button:hover, .sort-button:focus { color: var(--analytics-accent); outline: none; text-decoration: underline; }
+    .sort-button[aria-sort="ascending"]::after { content: " ▲"; }
+    .sort-button[aria-sort="descending"]::after { content: " ▼"; }
 
-    .courses-table th:nth-child(3),
-    .courses-table td:nth-child(3) {
-        width: 19%;
+    .year-picker { align-items: flex-end; display: flex; flex-direction: column; gap: 8px; }
+    .year-picker label { color: var(--analytics-muted); font-size: 12px; font-weight: 700; }
+    .year-picker select {
+        background: #fff; border: 1px solid var(--analytics-border); border-radius: var(--analytics-radius-sm);
+        color: var(--analytics-text); font: inherit; font-weight: 700; min-height: 40px; padding: 6px 32px 6px 12px;
     }
+    .year-picker select:focus { outline: 2px solid var(--analytics-accent); outline-offset: 2px; }
 
-    .courses-table th:nth-child(4),
-    .courses-table td:nth-child(4) {
-        width: 9%;
-    }
+    .summary-value.is-good { color: var(--analytics-good); }
+    .summary-note strong { color: var(--analytics-text); }
 
-    .courses-table th:nth-child(5),
-    .courses-table td:nth-child(5) {
-        width: 9%;
+    button.language-chip { cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; }
+    button.language-chip:hover, button.language-chip:focus,
+    button.language-chip.is-active {
+        background: var(--analytics-accent-dark); border-color: var(--analytics-accent-dark); color: #fff; outline: none;
     }
+    button.language-chip:hover strong, button.language-chip:focus strong,
+    button.language-chip.is-active strong { color: #fff; }
+    .language-chip.is-warning { background: #fdf6ec; border-color: #ecd9b8; }
+    .language-chip.is-warning strong { color: #8a5a17; }
+    .language-strip + .language-strip { margin-top: -14px; }
 
-    .courses-table th:nth-child(6),
-    .courses-table td:nth-child(6) {
-        width: 11%;
-    }
+    .completion-cell { display: flex; flex-direction: column; gap: 5px; }
+    .completion-bar { background: #edf1f6; border-radius: 999px; height: 5px; overflow: hidden; }
+    .completion-bar span { background: var(--analytics-good); display: block; height: 100%; }
+    .course-meta.is-recent { color: var(--analytics-good); font-weight: 600; }
 
-    .courses-table th:nth-child(7),
-    .courses-table td:nth-child(7) {
-        width: 8%;
+    .toolbar-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .secondary-button {
+        background: var(--analytics-surface); border: 1px solid #c3d6e3; border-radius: var(--analytics-radius-sm);
+        color: var(--analytics-accent-strong); cursor: pointer; font: inherit; font-size: 13px; font-weight: 700;
+        min-height: 36px; padding: 7px 14px;
     }
+    .secondary-button:hover, .secondary-button:focus {
+        background: var(--analytics-accent-dark); border-color: var(--analytics-accent-dark); color: #fff; outline: none;
+    }
+    .show-more { display: flex; justify-content: center; padding-top: 16px; }
+    .show-more[hidden] { display: none; }
+    .chart-legend { color: var(--analytics-muted); display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; margin-bottom: 10px; }
+    .chart-legend span::before { border-radius: 2px; content: ""; display: inline-block; height: 10px; margin-right: 6px; width: 10px; }
+    .chart-legend .legend-enrollments::before { background: #2f6f95; }
+    .chart-legend .legend-certificates::before { background: #3b8067; }
 
     .courses-table tr:last-child td {
         border-bottom: 0;
@@ -566,10 +595,19 @@
                 <div class="analytics-kicker">${_("Course analytics")}</div>
                 <h1 class="analytics-title">${_("Course analysis")}</h1>
                 <p class="analytics-subtitle">
-                    ${_("Summary of published courses without test organizations. The current courses of the current year are shown below; schedules of faculties and directions filter the list.")}
+                    ${_("Summary of published courses without test organizations. Courses that started in the selected year are shown below; schedules of faculties and directions filter the list.")}
                 </p>
             </div>
-            <div class="analytics-date">${_("Updated")}: ${generated_at}</div>
+            <form class="year-picker" method="get">
+                <label for="analyticsYear">${_("Year of course start")}</label>
+                <select id="analyticsYear" name="year" onchange="this.form.submit()">
+                    % for year in available_years:
+                    <option value="${year}" ${'selected' if year == current_year else ''}>${year}</option>
+                    % endfor
+                </select>
+                <noscript><button class="secondary-button" type="submit">${_("Show")}</button></noscript>
+                <div class="analytics-date">${_("Updated")}: ${generated_at}</div>
+            </form>
         </header>
 
         <form class="report-download" action="${report_download_url}" method="get">
@@ -621,15 +659,67 @@
             </div>
         </section>
 
+        <section class="analytics-summary" aria-label="${_('Learners and results')}">
+            <div class="summary-card">
+                <div class="summary-label">${_("Learners")} ${current_year}</div>
+                <div class="summary-value">${unique_learners}</div>
+                <div class="summary-note">${_("Unique learners in courses of this year")}</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-label">${_("New enrollments")}</div>
+                <div class="summary-value">${total_recent}</div>
+                <div class="summary-note">${_("In the last %(days)s days") % {"days": recent_days}}</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-label">${_("Certificates")}</div>
+                <div class="summary-value">${total_certificates}</div>
+                <div class="summary-note">${_("Of %(total)s enrollments") % {"total": total_enrollments}}</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-label">${_("Completion rate")}</div>
+                <div class="summary-value is-good">${completion_rate}%</div>
+                <div class="summary-note">${_("Courses without learners")}: <strong>${courses_without_learners}</strong></div>
+            </div>
+        </section>
+
         <section class="language-strip" aria-label="${_('Course languages')}">
             <span class="language-strip__title">${_("Languages")}:</span>
             % if language_summary:
             % for language in language_summary:
-            <span class="language-chip">${language["label"]}: <strong>${language["total"]}</strong></span>
+            <button class="language-chip" type="button" data-filter-type="language" data-filter-value="${language['label']}">${language["label"]}: <strong>${language["total"]}</strong></button>
             % endfor
             % else:
             <span class="language-chip">${_("No data")}</span>
             % endif
+        </section>
+
+        % if missing_counts["faculty"] or missing_counts["directions"] or missing_counts["language"]:
+        <section class="language-strip" aria-label="${_('Incomplete course data')}">
+            <span class="language-strip__title">${_("Incomplete data")}:</span>
+            % for field, label in (("faculty", _("No faculty")), ("directions", _("No direction")), ("language", _("No language"))):
+            % if missing_counts[field]:
+            <button class="language-chip is-warning" type="button" data-filter-type="missing" data-filter-value="${field}">${label}: <strong>${missing_counts[field]}</strong></button>
+            % endif
+            % endfor
+        </section>
+        % endif
+
+        <section class="analytics-section">
+            <div class="section-heading">
+                <div>
+                    <h2>${_("Enrollments and certificates by month")}</h2>
+                    <p>${_("All courses of the platform for the last 12 months, regardless of the selected year.")}</p>
+                </div>
+            </div>
+            <div class="panel chart-panel">
+                <div class="chart-legend">
+                    <span class="legend-enrollments">${_("Enrollments")}</span>
+                    <span class="legend-certificates">${_("Certificates")}</span>
+                </div>
+                <div class="chart-wrap">
+                    <canvas id="byMonth"></canvas>
+                </div>
+            </div>
         </section>
 
         <section class="analytics-section">
@@ -680,11 +770,11 @@
             </div>
         </section>
 
-        <section class="analytics-section">
+        <section class="analytics-section" id="coursesSection">
             <div class="section-heading">
                 <div>
                     <h2>${_("All courses")}</h2>
-                    <p>${_("Current courses with a start date in")} ${current_year} ${_("year")}.</p>
+                    <p>${_("Courses with a start date in %(year)s. Learners and certificates cover all runs of the course in that year.") % {"year": current_year}}</p>
                 </div>
             </div>
 
@@ -697,6 +787,9 @@
 
                 <div class="courses-toolbar">
                     <div class="courses-count" id="coursesCount" role="status" aria-live="polite"></div>
+                    <div class="toolbar-actions">
+                        <button class="secondary-button" type="button" id="exportCsvButton">${_("Download list (CSV)")}</button>
+                    </div>
                 </div>
                 <div class="course-search">
                     <label for="courseSearch">${_("Search by course name")}</label>
@@ -707,22 +800,24 @@
                     <table class="courses-table">
                         <thead>
                         <tr>
-                            <th>${_("Course")}</th>
-                            <th>${_("Faculty")}</th>
-                            <th>${_("Direction")}</th>
-                            <th>${_("Language")}</th>
-                            <th>${_("Launches")}</th>
-                            <th>${_("Start")}</th>
-                            <th></th>
+                            <th><button class="sort-button" type="button" data-sort="display_name">${_("Course")}</button></th>
+                            <th><button class="sort-button" type="button" data-sort="faculty">${_("Faculty")}</button></th>
+                            <th><button class="sort-button" type="button" data-sort="directions">${_("Direction")}</button></th>
+                            <th><button class="sort-button" type="button" data-sort="language">${_("Language")}</button></th>
+                            <th><button class="sort-button" type="button" data-sort="run_count">${_("Launches")}</button></th>
+                            <th><button class="sort-button" type="button" data-sort="start_sort">${_("Start")}</button></th>
+                            <th><button class="sort-button" type="button" data-sort="learners">${_("Learners")}</button></th>
+                            <th><button class="sort-button" type="button" data-sort="certificates">${_("Certificates")}</button></th>
+                            <th><button class="sort-button" type="button" data-sort="completion">${_("Completion")}</button></th>
                         </tr>
                         </thead>
                         <tbody id="coursesTableBody"></tbody>
                     </table>
                 </div>
-                <div class="empty-state"
-                     id="emptyState">${_("There are no current courses for the selected filter in")} ${current_year} ${_("year")}
-                    .
+                <div class="show-more" id="showMore" hidden>
+                    <button class="secondary-button" type="button" id="showMoreButton">${_("Show more")}</button>
                 </div>
+                <div class="empty-state" id="emptyState">${_("There are no courses for the selected filter in %(year)s.") % {"year": current_year}}</div>
             </div>
         </section>
     </div>
@@ -738,30 +833,38 @@
         var facultyData = ${faculty_data | n};
         var directionsLabels = ${directions_labels | n};
         var directionsData = ${directions_data | n};
+        var trendLabels = ${trend_labels | n};
+        var trendEnrollments = ${trend_enrollments | n};
+        var trendCertificates = ${trend_certificates | n};
         var courses = ${courses_json | n};
+        var selectedYear = "${current_year}";
 
         var translations = {
             courses: "${_("Courses")}",
             notSpecified: "${_("Not specified")}",
-            open: "${_("Open it")}",
             shown: "${_("Shown")}",
             of: "${_("of")}",
             faculty: "${_("Faculty")}",
-            direction: "${_("Direction")}"
+            direction: "${_("Direction")}",
+            language: "${_("Language")}",
+            year: "${_("Year")}",
+            missing: "${_("Incomplete data")}",
+            missingFaculty: "${_("No faculty")}",
+            missingDirections: "${_("No direction")}",
+            missingLanguage: "${_("No language")}",
+            enrollments: "${_("Enrollments")}",
+            certificates: "${_("Certificates")}",
+            learners: "${_("Learners")}",
+            completion: "${_("Completion")}",
+            launches: "${_("Launches")}",
+            start: "${_("Start")}",
+            course: "${_("Course")}",
+            courseId: "${_("Course ID")}",
+            newRecently: "${_("new in 30 days")}",
+            runsThisYear: "${_("runs this year")}"
         };
 
-        var palette = [
-            "#2f6f95",
-            "#3b8067",
-            "#9a7742",
-            "#6f5f96",
-            "#9a5b5b",
-            "#4b7f8f",
-            "#6f7f54",
-            "#6b7280",
-            "#8a6680",
-            "#5f7896"
-        ];
+        var palette = ["#2f6f95", "#3b8067", "#9a7742", "#6f5f96", "#9a5b5b", "#4b7f8f", "#6f7f54", "#6b7280", "#8a6680", "#5f7896"];
 
         if (window.Chart) {
             Chart.defaults.font.family = "'Inter', 'Segoe UI', Arial, sans-serif";
@@ -769,7 +872,16 @@
             Chart.defaults.plugins.legend.display = false;
         }
 
-        function barChart(canvasId, labels, values, horizontal) {
+        var tooltipStyle = {
+            backgroundColor: "#18384f",
+            borderColor: "#2f6f95",
+            borderWidth: 1,
+            cornerRadius: 8,
+            padding: 11,
+            titleFont: {weight: "700"}
+        };
+
+        function barChart(canvasId, labels, values, horizontal, highlightLabel) {
             if (!window.Chart) { return null; }
             return new Chart(document.getElementById(canvasId), {
                 type: "bar",
@@ -778,7 +890,10 @@
                     datasets: [{
                         label: translations.courses,
                         data: values,
-                        backgroundColor: labels.map(function (_, index) {
+                        backgroundColor: labels.map(function (label, index) {
+                            if (highlightLabel !== undefined) {
+                                return String(label) === String(highlightLabel) ? "#18384f" : "#9fbfd3";
+                            }
                             return palette[index % palette.length];
                         }),
                         borderRadius: 4,
@@ -789,56 +904,71 @@
                     responsive: true,
                     maintainAspectRatio: false,
                     indexAxis: horizontal ? "y" : "x",
-                    layout: {
-                        padding: {
-                            left: horizontal ? 8 : 0,
-                            right: 18,
-                            top: 4,
-                            bottom: 4
-                        }
+                    layout: {padding: {left: horizontal ? 8 : 0, right: 18, top: 4, bottom: 4}},
+                    onHover: function (event, elements) {
+                        event.native.target.style.cursor = elements.length ? "pointer" : "default";
                     },
                     plugins: {
-                        tooltip: {
-                            backgroundColor: "#18384f",
-                            borderColor: "#2f6f95",
-                            borderWidth: 1,
-                            cornerRadius: 8,
-                            padding: 11,
-                            titleFont: {weight: "700"},
+                        tooltip: Object.assign({}, tooltipStyle, {
                             callbacks: {
                                 label: function (context) {
                                     return translations.courses + ": " + context.parsed[horizontal ? "x" : "y"];
                                 }
                             }
-                        }
+                        })
                     },
                     scales: {
-                        x: {
-                            beginAtZero: true,
-                            grid: {color: "#edf1f6"},
-                            ticks: {precision: 0}
-                        },
+                        x: {beginAtZero: true, grid: {color: "#edf1f6"}, ticks: {precision: 0}},
                         y: {
                             beginAtZero: true,
                             grid: {color: horizontal ? "transparent" : "#edf1f6"},
-                            ticks: {
-                                precision: 0,
-                                autoSkip: false,
-                                font: {
-                                    size: horizontal ? 11 : 12
-                                }
-                            }
+                            ticks: {precision: 0, autoSkip: false, font: {size: horizontal ? 11 : 12}}
                         }
                     }
                 }
             });
         }
 
-        var byYear = barChart("byYear", yearLabels, yearData, false);
+        var byYear = barChart("byYear", yearLabels, yearData, false, selectedYear);
         var byFaculty = barChart("byFaculty", facultyLabels, facultyData, true);
         var byDirections = barChart("byDirections", directionsLabels, directionsData, true);
 
+        if (window.Chart) {
+            new Chart(document.getElementById("byMonth"), {
+                type: "bar",
+                data: {
+                    labels: trendLabels,
+                    datasets: [
+                        {label: translations.enrollments, data: trendEnrollments, backgroundColor: "#2f6f95", borderRadius: 4, maxBarThickness: 30},
+                        {label: translations.certificates, data: trendCertificates, backgroundColor: "#3b8067", borderRadius: 4, maxBarThickness: 30}
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {mode: "index", intersect: false},
+                    plugins: {tooltip: tooltipStyle},
+                    scales: {
+                        x: {grid: {color: "transparent"}},
+                        y: {beginAtZero: true, grid: {color: "#edf1f6"}, ticks: {precision: 0}}
+                    }
+                }
+            });
+        }
+
+        // Clicking a year bar opens that year's courses.
+        document.getElementById("byYear").onclick = function (event) {
+            if (!byYear) { return; }
+            var point = byYear.getElementsAtEventForMode(event, "nearest", {intersect: true}, true)[0];
+            if (point && String(yearLabels[point.index]) !== String(selectedYear)) {
+                window.location.search = "?year=" + encodeURIComponent(yearLabels[point.index]);
+            }
+        };
+
+        var PAGE_SIZE = 50;
+        var visibleLimit = PAGE_SIZE;
         var activeFilter = null;
+        var sortState = {key: "learners", dir: "desc"};
         var tableBody = document.getElementById("coursesTableBody");
         var coursesCount = document.getElementById("coursesCount");
         var activeFilterBar = document.getElementById("activeFilterBar");
@@ -846,9 +976,17 @@
         var emptyState = document.getElementById("emptyState");
         var clearFilterButton = document.getElementById("clearFilterButton");
         var searchInput = document.getElementById("courseSearch");
+        var showMore = document.getElementById("showMore");
+        var sortButtons = document.querySelectorAll(".sort-button");
+        var numericKeys = {run_count: true, learners: true, certificates: true, completion: true};
+        var missingLabels = {
+            faculty: translations.missingFaculty,
+            directions: translations.missingDirections,
+            language: translations.missingLanguage
+        };
 
         function escapeHtml(value) {
-            return String(value || "")
+            return String(value === undefined || value === null ? "" : value)
                 .replace(/&/g, "&amp;")
                 .replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;")
@@ -856,10 +994,17 @@
                 .replace(/'/g, "&#039;");
         }
 
+        function formatNumber(value) {
+            return Number(value || 0).toLocaleString("ru-RU");
+        }
+
         function courseCell(course) {
-            return '' +
-                '<a class="course-title" href="' + escapeHtml(course.url) + '">' + escapeHtml(course.display_name) + '</a>' +
-                '<div class="course-meta">' + escapeHtml(course.id) + '</div>';
+            var meta = escapeHtml(course.id);
+            if (course.year_runs > 1) {
+                meta += " · " + course.year_runs + " " + translations.runsThisYear;
+            }
+            return '<a class="course-title" href="' + escapeHtml(course.url) + '">' + escapeHtml(course.display_name) + '</a>' +
+                '<div class="course-meta">' + meta + '</div>';
         }
 
         function filterButton(type, value) {
@@ -869,93 +1014,178 @@
             return '<button class="filter-button" type="button" data-filter-type="' + type + '" data-filter-value="' + escapeHtml(value) + '">' + escapeHtml(value) + '</button>';
         }
 
+        function learnersCell(course) {
+            var html = formatNumber(course.learners);
+            if (course.recent) {
+                html += '<div class="course-meta is-recent">+' + formatNumber(course.recent) + ' ' + translations.newRecently + '</div>';
+            }
+            return html;
+        }
+
+        function completionCell(course) {
+            if (!course.learners) {
+                return '<span class="course-meta">—</span>';
+            }
+            var width = Math.max(0, Math.min(100, course.completion));
+            return '<div class="completion-cell"><span>' + escapeHtml(course.completion) + '%</span>' +
+                '<div class="completion-bar" aria-hidden="true"><span style="width:' + width + '%"></span></div></div>';
+        }
+
+        function matchesFilter(course) {
+            if (!activeFilter) { return true; }
+            if (activeFilter.type === "missing") { return !course[activeFilter.value]; }
+            return course[activeFilter.type] === activeFilter.value;
+        }
+
+        function compare(a, b) {
+            var key = sortState.key;
+            var result;
+            if (numericKeys[key]) {
+                result = (a[key] || 0) - (b[key] || 0);
+            } else {
+                var left = String(a[key] || "");
+                var right = String(b[key] || "");
+                // Empty values always go last.
+                if (!left || !right) { return left ? -1 : (right ? 1 : 0); }
+                result = left.localeCompare(right, "ru");
+            }
+            if (result === 0) { result = String(a.display_name).localeCompare(String(b.display_name), "ru"); return result; }
+            return sortState.dir === "asc" ? result : -result;
+        }
+
         function filteredCourses() {
             var query = searchInput.value.toLowerCase().trim();
             return courses.filter(function (course) {
-                return (!activeFilter || course[activeFilter.type] === activeFilter.value) &&
-                    (course.display_name || "").toLowerCase().indexOf(query) !== -1;
-            });
+                return matchesFilter(course) &&
+                    ((course.display_name || "").toLowerCase().indexOf(query) !== -1 ||
+                     (course.id || "").toLowerCase().indexOf(query) !== -1);
+            }).sort(compare);
+        }
+
+        function filterLabel() {
+            if (!activeFilter) { return ""; }
+            if (activeFilter.type === "missing") { return translations.missing + ": " + missingLabels[activeFilter.value]; }
+            var names = {faculty: translations.faculty, directions: translations.direction, language: translations.language};
+            return names[activeFilter.type] + ": " + activeFilter.value;
         }
 
         function renderCourses() {
             var filtered = filteredCourses();
-            var displayLimit = 50;
-            var visibleCourses = filtered.slice(0, displayLimit);
+            var visibleCourses = filtered.slice(0, visibleLimit);
 
             tableBody.innerHTML = visibleCourses.map(function (course) {
-                return '' +
-                    '<tr>' +
+                return '<tr>' +
                     '<td>' + courseCell(course) + '</td>' +
                     '<td>' + filterButton("faculty", course.faculty) + '</td>' +
                     '<td>' + filterButton("directions", course.directions) + '</td>' +
-                    '<td>' + escapeHtml(course.language || translations.notSpecified) + '</td>' +
-                    '<td>' + escapeHtml(course.run_count || 1) + '</td>' +
+                    '<td>' + filterButton("language", course.language) + '</td>' +
+                    '<td class="is-number">' + escapeHtml(course.run_count || 1) + '</td>' +
                     '<td>' + escapeHtml(course.start || translations.notSpecified) + '</td>' +
-                    '<td><a class="course-link" href="' +
-                    escapeHtml(course.url) + '">' +
-                    translations.open +
-                    '</a></td>' +
+                    '<td class="is-number">' + learnersCell(course) + '</td>' +
+                    '<td class="is-number">' + formatNumber(course.certificates) + '</td>' +
+                    '<td class="is-number">' + completionCell(course) + '</td>' +
                     '</tr>';
             }).join("");
 
-            coursesCount.textContent =
-                translations.shown + ": " +
-                visibleCourses.length + " " +
-                translations.of + " " +
-                filtered.length;
+            coursesCount.textContent = translations.shown + ": " + visibleCourses.length + " " + translations.of + " " + filtered.length;
+            emptyState.classList.toggle("is-visible", filtered.length === 0);
+            showMore.hidden = filtered.length <= visibleCourses.length;
 
-            emptyState.classList.toggle(
-                "is-visible",
-                filtered.length === 0
-            );
+            activeFilterBar.classList.toggle("is-visible", !!activeFilter);
+            activeFilterLabel.textContent = filterLabel();
 
-            if (activeFilter) {
-                activeFilterBar.classList.add("is-visible");
-                activeFilterLabel.textContent =
-                    (activeFilter.type === "faculty"
-                        ? translations.faculty + ": "
-                        : translations.direction + ": ") +
-                    activeFilter.value;
-            } else {
-                activeFilterBar.classList.remove("is-visible");
-                activeFilterLabel.textContent = "";
-            }
+            document.querySelectorAll(".language-strip [data-filter-type]").forEach(function (chip) {
+                var isActive = !!activeFilter &&
+                    chip.getAttribute("data-filter-type") === activeFilter.type &&
+                    chip.getAttribute("data-filter-value") === activeFilter.value;
+                chip.classList.toggle("is-active", isActive);
+                chip.setAttribute("aria-pressed", isActive ? "true" : "false");
+            });
+            sortButtons.forEach(function (button) {
+                var key = button.getAttribute("data-sort");
+                if (key === sortState.key) {
+                    button.setAttribute("aria-sort", sortState.dir === "asc" ? "ascending" : "descending");
+                } else {
+                    button.removeAttribute("aria-sort");
+                }
+            });
         }
 
         function setFilter(type, value) {
             activeFilter = {type: type, value: value};
+            visibleLimit = PAGE_SIZE;
             renderCourses();
-            document.getElementById("coursesTableBody").scrollIntoView({behavior: "smooth", block: "start"});
+            document.getElementById("coursesSection").scrollIntoView({behavior: "smooth", block: "start"});
         }
 
-        document.getElementById("byFaculty").onclick = function (event) {
-            if (!byFaculty) { return; }
-            var point = byFaculty.getElementsAtEventForMode(event, "nearest", {intersect: true}, true)[0];
-            if (point) {
-                setFilter("faculty", facultyLabels[point.index]);
-            }
-        };
+        function chartFilter(chart, labels, type) {
+            return function (event) {
+                if (!chart) { return; }
+                var point = chart.getElementsAtEventForMode(event, "nearest", {intersect: true}, true)[0];
+                if (point) { setFilter(type, labels[point.index]); }
+            };
+        }
+        document.getElementById("byFaculty").onclick = chartFilter(byFaculty, facultyLabels, "faculty");
+        document.getElementById("byDirections").onclick = chartFilter(byDirections, directionsLabels, "directions");
 
-        document.getElementById("byDirections").onclick = function (event) {
-            if (!byDirections) { return; }
-            var point = byDirections.getElementsAtEventForMode(event, "nearest", {intersect: true}, true)[0];
-            if (point) {
-                setFilter("directions", directionsLabels[point.index]);
-            }
-        };
-
-        tableBody.addEventListener("click", function (event) {
+        document.addEventListener("click", function (event) {
             var button = event.target.closest("[data-filter-type]");
             if (button) {
                 setFilter(button.getAttribute("data-filter-type"), button.getAttribute("data-filter-value"));
             }
         });
 
+        sortButtons.forEach(function (button) {
+            button.addEventListener("click", function () {
+                var key = button.getAttribute("data-sort");
+                if (sortState.key === key) {
+                    sortState.dir = sortState.dir === "asc" ? "desc" : "asc";
+                } else {
+                    sortState = {key: key, dir: numericKeys[key] || key === "start_sort" ? "desc" : "asc"};
+                }
+                renderCourses();
+            });
+        });
+
         clearFilterButton.addEventListener("click", function () {
             activeFilter = null;
+            visibleLimit = PAGE_SIZE;
             renderCourses();
         });
-        searchInput.addEventListener("input", renderCourses);
+        searchInput.addEventListener("input", function () {
+            visibleLimit = PAGE_SIZE;
+            renderCourses();
+        });
+        document.getElementById("showMoreButton").addEventListener("click", function () {
+            visibleLimit += PAGE_SIZE;
+            renderCourses();
+        });
+
+        function csvValue(value) {
+            var text = String(value === undefined || value === null ? "" : value);
+            // Keep spreadsheet apps from treating cell text as a formula.
+            if (/^[=+\-@\t\r]/.test(text)) { text = "'" + text; }
+            return '"' + text.replace(/"/g, '""') + '"';
+        }
+
+        document.getElementById("exportCsvButton").addEventListener("click", function () {
+            var header = [translations.course, translations.courseId, translations.faculty, translations.direction,
+                translations.language, translations.launches, translations.start, translations.learners,
+                translations.newRecently, translations.certificates, translations.completion + ", %"];
+            var lines = [header.map(csvValue).join(";")];
+            filteredCourses().forEach(function (course) {
+                lines.push([course.display_name, course.id, course.faculty, course.directions, course.language,
+                    course.run_count, course.start, course.learners, course.recent, course.certificates,
+                    String(course.completion).replace(".", ",")].map(csvValue).join(";"));
+            });
+            var blob = new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"});
+            var link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = "courses_" + selectedYear + ".csv";
+            document.body.appendChild(link);
+            link.click();
+            setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 0);
+        });
 
         renderCourses();
     })();
