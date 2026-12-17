@@ -485,27 +485,31 @@
     }
 
     .filter-button {
-        background: var(--analytics-accent-soft-2);
-        border: 1px solid #d4e4ee;
-        border-radius: 999px;
-        color: var(--analytics-accent-strong);
+        background: #f1f4f7;
+        border: 1px solid transparent;
+        border-radius: var(--analytics-radius-sm);
+        color: #344054;
         cursor: pointer;
         font: inherit;
         font-size: 13px;
         font-weight: 700;
-        padding: 5px 11px;
+        line-height: 1.25;
+        padding: 6px 10px;
         text-align: left;
-        transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+        transition: background-color 0.18s ease, color 0.18s ease;
     }
 
-    .filter-button:hover,
-    .filter-button:focus {
-        background: var(--analytics-accent-dark);
-        border-color: var(--analytics-accent-dark);
-        color: #ffffff;
-        box-shadow: 0 6px 14px rgba(24, 56, 79, 0.16);
-        outline: none;
+    .filter-button:hover {
+        background: #e6ebf0;
+        color: var(--analytics-accent-dark);
         text-decoration: none;
+    }
+
+    .filter-button:focus-visible {
+        background: #e6ebf0;
+        color: var(--analytics-accent-dark);
+        outline: 2px solid #6f93aa;
+        outline-offset: 2px;
     }
 
     .course-link {
